@@ -1,0 +1,671 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../services/auth_service.dart';
+import '../services/theme_service.dart';
+import '../services/text_size_service.dart';
+import '../config/app_config.dart';
+import '../config/app_colors.dart';
+import '../config/app_dimensions.dart';
+import '../screens/login_screen.dart';
+import '../screens/profile_screen.dart';
+import '../screens/help_support_screen.dart';
+import '../screens/text_size_screen.dart';
+import '../widgets/custom_sliver_app_bar.dart';
+import '../widgets/components/bottom_spacer.dart';
+import '../widgets/main_screen_wrapper.dart';
+import '../widgets/scroll_to_top_fab.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'splash_screen.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+
+// ─── DESIGN TOKENS (centralisés dans AppColors) ────────────────────────────────
+
+class NewSettingsScreen extends StatefulWidget {
+  const NewSettingsScreen({super.key});
+
+  @override
+  State<NewSettingsScreen> createState() => _NewSettingsScreenState();
+}
+
+class _NewSettingsScreenState extends State<NewSettingsScreen>
+    with SingleTickerProviderStateMixin {
+  final ThemeService _themeService = ThemeService();
+  final TextSizeService _textSizeService = TextSizeService();
+
+  // États locaux des toggles
+  bool _pushNotifications = true;
+  bool _emailNotifications = false;
+  bool _smsNotifications = false;
+  bool _showHomeTutorial = false;
+  final ScrollController _scrollController = ScrollController();
+
+  late AnimationController _fadeController;
+  late Animation<double> _fadeAnimation;
+  String _appVersion = '1.0.0';
+
+  @override
+  void initState() {
+    super.initState();
+    _fadeController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 500),
+    );
+    _fadeAnimation =
+        CurvedAnimation(parent: _fadeController, curve: Curves.easeOut);
+    _fadeController.forward();
+    _loadAppVersion();
+    _loadPreferences();
+  }
+
+  Future<void> _loadPreferences() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (mounted) {
+      setState(() {
+        _showHomeTutorial = !(prefs.getBool('hasSeenHomeTutorial') ?? false);
+      });
+    }
+  }
+
+  Future<void> _loadAppVersion() async {
+    try {
+      final packageInfo = await PackageInfo.fromPlatform();
+      if (mounted) {
+        setState(() {
+          _appVersion = packageInfo.version;
+        });
+      }
+    } catch (e) {
+      debugPrint('Erreur lors du chargement de la version: $e');
+    }
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    _fadeController.dispose();
+    super.dispose();
+  }
+
+  void _showSnack(String msg, {Color? color}) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(msg, style: TextStyle(color: Colors.white)),
+        backgroundColor: color ?? AppColors.screenOrange,
+        behavior: SnackBarBehavior.floating,
+        shape:
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        margin: const EdgeInsets.all(16),
+      ),
+    );
+  }
+
+  // ─── BUILD ────────────────────────────────────────────────────────────────
+  @override
+  Widget build(BuildContext context) {
+    final user = AuthService.instance.getCurrentUser();
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.dark
+          .copyWith(statusBarColor: Colors.transparent),
+      child: AnimatedBuilder(
+        animation: Listenable.merge([_themeService, _textSizeService]),
+        builder: (context, child) {
+          return Scaffold(
+            backgroundColor: AppColors.screenSurfaceThemed(context),
+            floatingActionButton: ScrollToTopFab(scrollController: _scrollController, bottomSpacerHeight: 70),
+            body: CustomScrollView(
+              controller: _scrollController,
+              slivers: [
+                CustomSliverAppBar(
+                  title: 'Paramètres',
+                ),
+                SliverToBoxAdapter(
+                  child: FadeTransition(
+                    opacity: _fadeAnimation,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+                      child: Column(
+                        children: [
+                          _buildCategory(
+                            title: 'Compte',
+                            icon: Icons.manage_accounts_outlined,
+                            index: 0,
+                            items: [
+                              _SettingsItem(
+                                title: 'Profil',
+                                subtitle: 'Informations personnelles',
+                                icon: Icons.person_outline,
+                                color: AppColors.settingsBlue,
+                                onTap: _navigateToProfile,
+                              ),
+                              /*
+                              _SettingsItem(
+                                title: 'Sécurité',
+                                subtitle: 'Mot de passe et authentification',
+                                icon: Icons.security_outlined,
+                                color: AppColors.settingsGreen,
+                                onTap: () => _showSnack(
+                                    'Paramètres de sécurité bientôt disponibles !'),
+                              ),
+                              _SettingsItem(
+                                title: 'Confidentialité',
+                                subtitle: 'Gestion des données et permissions',
+                                icon: Icons.privacy_tip_outlined,
+                                color: AppColors.settingsPurple,
+                                onTap: () => _showSnack(
+                                    'Paramètres de confidentialité bientôt disponibles !'),
+                              ),
+                              */
+                            ],
+                          ),
+                          const SizedBox(height: 16),
+                          _buildCategory(
+                            title: 'Apparence',
+                            icon: Icons.palette_outlined,
+                            index: 1,
+                            items: [
+                              _SettingsItem(
+                                title: 'Thème',
+                                subtitle: isDark ? 'Mode sombre' : 'Mode clair',
+                                icon: isDark
+                                    ? Icons.dark_mode_outlined
+                                    : Icons.light_mode_outlined,
+                                color: AppColors.settingsAmber,
+                                isToggle: true,
+                                toggleValue: isDark,
+                                onTap: () => _themeService.toggleTheme(),
+                              ),
+                              /*
+                              _SettingsItem(
+                                title: 'Langue',
+                                subtitle: 'Français',
+                                icon: Icons.language_outlined,
+                                color: AppColors.settingsCyan,
+                                onTap: () => _showSnack(
+                                    'Choix de langue bientôt disponible !'),
+                              ),
+                              */
+                              _SettingsItem(
+                                title: 'Taille du texte',
+                                subtitle: _textSizeService.getLabel(),
+                                icon: Icons.text_fields_outlined,
+                                color: AppColors.settingsGrey,
+                                onTap: _showTextSizeSettings,
+                              ),
+                              _SettingsItem(
+                                title: 'Tutoriel d\'accueil',
+                                subtitle: 'Afficher le guide de démarrage',
+                                icon: Icons.school_outlined,
+                                color: AppColors.screenOrange,
+                                isToggle: true,
+                                toggleValue: _showHomeTutorial,
+                                onTap: _toggleHomeTutorial,
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 16),
+                          _buildCategory(
+                            title: 'Notifications',
+                            icon: Icons.notifications_outlined,
+                            index: 2,
+                            items: [
+                              _SettingsItem(
+                                title: 'Notifications push',
+                                subtitle: 'Alertes en temps réel',
+                                icon: Icons.notifications_outlined,
+                                color: AppColors.settingsRed,
+                                isToggle: true,
+                                toggleValue: _pushNotifications,
+                                onTap: () => setState(
+                                    () => _pushNotifications = !_pushNotifications),
+                              ),
+                              _SettingsItem(
+                                title: 'Email',
+                                subtitle: 'Notifications par email',
+                                icon: Icons.email_outlined,
+                                color: AppColors.settingsBlue,
+                                isToggle: true,
+                                toggleValue: _emailNotifications,
+                                onTap: () => setState(() =>
+                                    _emailNotifications = !_emailNotifications),
+                              ),
+                              _SettingsItem(
+                                title: 'SMS',
+                                subtitle: 'Alertes par SMS',
+                                icon: Icons.sms_outlined,
+                                color: AppColors.settingsGreen,
+                                isToggle: true,
+                                toggleValue: _smsNotifications,
+                                onTap: () => setState(
+                                    () => _smsNotifications = !_smsNotifications),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 16),
+                          _buildCategory(
+                            title: 'Support',
+                            icon: Icons.support_agent_outlined,
+                            index: 3,
+                            items: [
+                              _SettingsItem(
+                                title: 'Aide & Support',
+                                subtitle: 'FAQ, contact et ressources',
+                                icon: Icons.help_outline,
+                                color: AppColors.settingsBlue,
+                                onTap: _navigateToHelpSupport,
+                              ),
+                              /*
+                              _SettingsItem(
+                                title: 'Signaler un problème',
+                                subtitle: 'Nous faire remonter un bug',
+                                icon: Icons.bug_report_outlined,
+                                color: AppColors.settingsOrange,
+                                onTap: () => _showSnack(
+                                    'Formulaire de signalement bientôt disponible !'),
+                              ),
+                              _SettingsItem(
+                                title: 'Suggestions',
+                                subtitle: 'Proposer des améliorations',
+                                icon: Icons.lightbulb_outline,
+                                color: AppColors.settingsPurple,
+                                onTap: () => _showSnack(
+                                    'Formulaire de suggestions bientôt disponible !'),
+                              ),
+                              */
+                            ],
+                          ),
+                          const SizedBox(height: 16),
+                          _buildCategory(
+                            title: 'À propos',
+                            icon: Icons.info_outline,
+                            index: 4,
+                            items: [
+                              _SettingsItem(
+                                title: 'Version',
+                                subtitle: _appVersion,
+                                icon: Icons.info_outline,
+                                color: AppColors.settingsGrey,
+                                onTap: _showVersionInfo,
+                              ),
+                              /*
+                              _SettingsItem(
+                                title: 'Conditions d\'utilisation',
+                                subtitle: 'Mentions légales et CGU',
+                                icon: Icons.description_outlined,
+                                color: AppColors.settingsBrown,
+                                onTap: () => _showSnack(
+                                    'Conditions d\'utilisation bientôt disponibles !'),
+                              ),
+                              _SettingsItem(
+                                title: 'Politique de confidentialité',
+                                subtitle: 'Comment nous protégeons vos données',
+                                icon: Icons.shield_outlined,
+                                color: AppColors.settingsGreen,
+                                onTap: () => _showSnack(
+                                    'Politique de confidentialité bientôt disponible !'),
+                              ),
+                              */
+                            ],
+                          ),
+                          const SizedBox(height: 24),
+                          _buildDeleteAccountButton(),
+                          const BottomSpacer(),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+
+  // ─── CATEGORY ─────────────────────────────────────────────────────────────
+  Widget _buildCategory({
+    required String title,
+    required IconData icon,
+    required int index,
+    required List<_SettingsItem> items,
+  }) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: Duration(milliseconds: 400 + index * 80),
+      curve: Curves.easeOutCubic,
+      builder: (context, value, child) => Opacity(
+        opacity: value,
+        child: Transform.translate(
+            offset: Offset(0, 20 * (1 - value)), child: child),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Label de section
+          Padding(
+            padding: const EdgeInsets.only(left: 4, bottom: 10),
+            child: Row(
+              children: [
+                Container(
+                  width: 28,
+                  height: 28,
+                  decoration: BoxDecoration(
+                    color: AppColors.screenCardThemed(context),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Icon(icon, size: 15, color: AppColors.screenOrange),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.screenTextSecondaryThemed(context),
+                    letterSpacing: 0.3,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          // Carte
+          Container(
+            decoration: BoxDecoration(
+              color: AppColors.screenCardThemed(context),
+              borderRadius: BorderRadius.circular(20),
+              boxShadow: AppDimensions.getSettingsCardShadow(context),
+            ),
+            child: Column(
+              children: items.asMap().entries.map((entry) {
+                final i = entry.key;
+                final item = entry.value;
+                final isFirst = i == 0;
+                final isLast = i == items.length - 1;
+
+                return Column(
+                  children: [
+                    Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        onTap: item.onTap,
+                        borderRadius: BorderRadius.vertical(
+                          top: isFirst ? const Radius.circular(20) : Radius.zero,
+                          bottom: isLast ? const Radius.circular(20) : Radius.zero,
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 14),
+                          child: Row(
+                            children: [
+                              // Icône
+                              Container(
+                                width: 40,
+                                height: 40,
+                                decoration: BoxDecoration(
+                                  color: item.color.withOpacity(0.1),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Icon(item.icon,
+                                    color: item.color, size: 20),
+                              ),
+                              const SizedBox(width: 14),
+                              // Texte
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      item.title,
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w600,
+                                        color: AppColors.screenTextPrimaryThemed(context),
+                                        letterSpacing: -0.2,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      item.subtitle,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: AppColors.screenTextSecondaryThemed(context),
+                                        fontWeight: FontWeight.w400,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              // Toggle ou chevron
+                              if (item.isToggle)
+                                Transform.scale(
+                                  scale: 0.85,
+                                  child: Switch(
+                                    value: item.toggleValue,
+                                    onChanged: (_) => item.onTap(),
+                                    activeThumbColor: item.color,
+                                    activeTrackColor:
+                                        item.color.withValues(alpha: 0.25),
+                                    inactiveThumbColor: AppColors.screenTextSecondaryThemed(context),
+                                    inactiveTrackColor:
+                                        AppColors.screenDividerThemed(context),
+                                    materialTapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                  ),
+                                )
+                              else
+                                const Icon(Icons.arrow_forward_ios,
+                                    size: 13, color: AppColors.screenTextSecondary),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (!isLast)
+                      const Padding(
+                        padding: EdgeInsets.only(left: 70),
+                        child: Divider(color: AppColors.screenDivider, height: 1),
+                      ),
+                  ],
+                );
+              }).toList(),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ─── LOGOUT BUTTON ────────────────────────────────────────────────────────
+  Widget _buildDeleteAccountButton() {
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 700),
+      curve: Curves.easeOutCubic,
+      builder: (context, value, child) => Opacity(
+        opacity: value,
+        child: Transform.translate(
+            offset: Offset(0, 20 * (1 - value)), child: child),
+      ),
+      child: GestureDetector(
+        onTap: _showDeleteConfirmation,
+        child: Container(
+          width: double.infinity,
+          height: 56,
+          decoration: BoxDecoration(
+            color: AppColors.screenCardThemed(context),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: Colors.red.withValues(alpha: 0.2)),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.delete_forever_outlined, color: Colors.red[400], size: 18),
+              const SizedBox(width: 10),
+              Text(
+                'Supprimer mon compte',
+                style: TextStyle(
+                  color: Colors.red[400],
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.2,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ─── ACTIONS ──────────────────────────────────────────────────────────────
+  void _showDeleteConfirmation() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text(
+          'Supprimer le compte ?',
+          style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
+        ),
+        content: const Text(
+          'Cette action est irréversible. Toutes vos données seront supprimées.',
+          style: TextStyle(color: AppColors.screenTextSecondary),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Annuler',
+                style: TextStyle(color: AppColors.screenTextSecondary)),
+          ),
+          TextButton(
+            onPressed: () async {
+              Navigator.pop(context);
+              
+              // Effacer toutes les données stockées
+              final prefs = await SharedPreferences.getInstance();
+              await prefs.clear();
+              
+              // Déconnecter l'utilisateur
+              await AuthService.instance.logout();
+              
+              if (!mounted) return;
+              
+              // Rediriger vers le SplashScreen en réinitialisant la pile de navigation
+              Navigator.of(context).pushAndRemoveUntil(
+                MaterialPageRoute(builder: (context) => const SplashScreen()),
+                (route) => false,
+              );
+            },
+            child: Text('Supprimer',
+                style: TextStyle(
+                    color: Colors.red[400],
+                    fontWeight: FontWeight.w700)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _navigateToProfile() {
+    MainScreenWrapper.of(context).navigateToExtraScreen(const ProfileScreen());
+  }
+
+  void _navigateToHelpSupport() {
+    MainScreenWrapper.of(context).navigateToExtraScreen(const HelpSupportScreen());
+  }
+
+  void _showTextSizeSettings() {
+    Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => const TextSizeScreen()));
+  }
+
+  void _showVersionInfo() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        shape:
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text(
+          'Version de l\'application',
+          style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _versionRow('Version', '1.0.0'),
+            const SizedBox(height: 8),
+            _versionRow('Build', '20240124'),
+            const SizedBox(height: 8),
+            _versionRow('Mode',
+                AppConfig.MOCK_MODE ? 'Développement' : 'Production'),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child:
+                const Text('OK', style: TextStyle(color: AppColors.screenOrange)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _versionRow(String label, String value) {
+    return Row(
+      children: [
+        Text(
+          '$label : ',
+          style: const TextStyle(
+              fontSize: 13,
+              color: AppColors.screenTextSecondary,
+              fontWeight: FontWeight.w500),
+        ),
+        Text(
+          value,
+          style: const TextStyle(
+              fontSize: 13,
+              color: AppColors.screenTextPrimary,
+              fontWeight: FontWeight.w700),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _toggleHomeTutorial() async {
+    final prefs = await SharedPreferences.getInstance();
+    final newValue = !_showHomeTutorial;
+    // Si _showHomeTutorial est true, hasSeenHomeTutorial doit être false
+    await prefs.setBool('hasSeenHomeTutorial', !newValue);
+    if (mounted) {
+      setState(() {
+        _showHomeTutorial = newValue;
+      });
+    }
+  }
+}
+
+// ─── DATA MODEL ───────────────────────────────────────────────────────────────
+class _SettingsItem {
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final Color color;
+  final VoidCallback onTap;
+  final bool isToggle;
+  final bool toggleValue;
+
+  const _SettingsItem({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.color,
+    required this.onTap,
+    this.isToggle = false,
+    this.toggleValue = false,
+  });
+}

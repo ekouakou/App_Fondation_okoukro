@@ -12,6 +12,9 @@ import '../widgets/empty_state_widget.dart';
 import '../config/app_colors.dart';
 import '../services/theme_service.dart';
 import '../widgets/searchable_adherent_dropdown.dart';
+import '../widgets/bottom_sheets/reusable_bottom_sheet.dart';
+import '../widgets/components/custom_text_input.dart';
+import '../widgets/components/custom_button.dart';
 
 class CotisationsScreen extends ConsumerStatefulWidget {
   @override
@@ -891,22 +894,36 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> {
   }
 
   void _showAddCotisationDialog() {
-    showModalBottomSheet(
+    ReusableBottomSheet.show(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) => CotisationFormScreen(),
+      title: 'Nouvelle Cotisation',
+      subtitle: 'Enregistrer une cotisation pour un adhérent',
+      icon: Icons.post_add_rounded,
+      iconColor: AppColors.primary,
+      iconBackgroundColor: AppColors.primary.withOpacity(0.1),
+      initialChildSize: 0.85,
+      minChildSize: 0.5,
+      maxChildSize: 0.95,
+      wrapWithScrollView: false,
+      content: const CotisationFormScreen(),
     ).then((_) {
       ref.read(cotisationProvider.notifier).loadCotisations();
     });
   }
 
   void _showEditCotisationDialog(Cotisation cotisation, Adherent adherent) {
-    showModalBottomSheet(
+    ReusableBottomSheet.show(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) => CotisationFormScreen(
+      title: 'Modifier la Cotisation',
+      subtitle: 'Pour ${adherent.nomComplet}',
+      icon: Icons.edit_note_rounded,
+      iconColor: AppColors.primary,
+      iconBackgroundColor: AppColors.primary.withOpacity(0.1),
+      initialChildSize: 0.85,
+      minChildSize: 0.5,
+      maxChildSize: 0.95,
+      wrapWithScrollView: false,
+      content: CotisationFormScreen(
         cotisation: cotisation,
         adherent: adherent,
       ),
@@ -1034,112 +1051,13 @@ class _CotisationFormScreenState extends ConsumerState<CotisationFormScreen>
   Widget build(BuildContext context) {
     final isDarkMode = _themeService.isDarkMode;
     
-    return Container(
-      width: double.infinity,
-      height: MediaQuery.of(context).size.height * 0.85,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: const BorderRadius.only(
-          topLeft: Radius.circular(20),
-          topRight: Radius.circular(20),
+    return Column(
+      children: [
+        Expanded(
+          child: _buildFormContent(isDarkMode),
         ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.1),
-            blurRadius: 10,
-            offset: const Offset(0, -2),
-          ),
-        ],
-      ),
-      child: AnimatedBuilder(
-        animation: _animationController,
-        builder: (context, child) {
-          return FadeTransition(
-            opacity: _fadeAnimation,
-            child: SlideTransition(
-              position: _slideAnimation,
-              child: Column(
-                children: [
-                  _buildDragHandle(),
-                  _buildHeader(isDarkMode),
-                  Expanded(
-                    child: _buildFormContent(isDarkMode),
-                  ),
-                  _buildActions(isDarkMode),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildDragHandle() {
-    return Container(
-      margin: const EdgeInsets.symmetric(vertical: 12),
-      width: 40,
-      height: 4,
-      decoration: BoxDecoration(
-        color: Colors.grey.shade300,
-        borderRadius: BorderRadius.circular(2),
-      ),
-    );
-  }
-
-  Widget _buildHeader(bool isDarkMode) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: const BorderRadius.only(
-          topLeft: Radius.circular(20),
-          topRight: Radius.circular(20),
-        ),
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: AppColors.primary.withOpacity(0.1),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(
-              widget.cotisation == null ? Icons.money : Icons.edit,
-              color: AppColors.primary,
-              size: 24,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  widget.cotisation == null ? 'Nouvelle Cotisation' : 'Modifier la Cotisation',
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.black87,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  widget.cotisation == null 
-                      ? 'Enregistrez une nouvelle cotisation pour un adhérent'
-                      : 'Modifiez les informations de la cotisation',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: Colors.grey.shade600,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+        _buildActions(isDarkMode),
+      ],
     );
   }
 
@@ -1175,13 +1093,12 @@ class _CotisationFormScreenState extends ConsumerState<CotisationFormScreen>
               const SizedBox(height: 12),
             ],
             
-            _buildAnimatedField(
-              isDarkMode,
+            CustomTextInput(
               controller: _anneeController,
               label: 'Année',
+              hint: 'Entrez l\'année',
               icon: Icons.calendar_today,
-              isRequired: true,
-              fieldKey: 'annee',
+              required: true,
               keyboardType: TextInputType.number,
               validator: (value) {
                 if (value?.isEmpty == true) return 'Champ obligatoire';
@@ -1207,15 +1124,14 @@ class _CotisationFormScreenState extends ConsumerState<CotisationFormScreen>
                 }
               },
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 16),
             
-            _buildAnimatedField(
-              isDarkMode,
+            CustomTextInput(
               controller: _montantController,
               label: 'Montant annuel (FCFA)',
+              hint: 'Entrez le montant',
               icon: Icons.money,
-              isRequired: true,
-              fieldKey: 'montant',
+              required: true,
               keyboardType: TextInputType.number,
               validator: (value) {
                 if (value?.isEmpty == true) return 'Champ obligatoire';
@@ -1291,13 +1207,12 @@ class _CotisationFormScreenState extends ConsumerState<CotisationFormScreen>
               const SizedBox(height: 12),
             ],
             
-            _buildAnimatedField(
-              isDarkMode,
+            CustomTextInput(
               controller: _motifController,
               label: widget.cotisation == null ? 'Motif de création' : 'Motif de modification',
+              hint: 'Saisissez le motif',
               icon: Icons.edit_note,
-              isRequired: widget.cotisation == null,
-              fieldKey: 'motif',
+              required: widget.cotisation == null,
               maxLines: 3,
               validator: (value) {
                 if (widget.cotisation == null && (value?.isEmpty == true || value?.trim() == '')) {
@@ -1313,25 +1228,29 @@ class _CotisationFormScreenState extends ConsumerState<CotisationFormScreen>
   }
 
   Widget _buildAdherentInfo(bool isDarkMode) {
+    if (widget.adherent == null) return const SizedBox();
+    
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.grey.shade50,
+        color: isDarkMode ? const Color(0xFF1E1E1E) : AppColors.screenSurface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey.shade200),
+        border: Border.all(
+          color: isDarkMode ? const Color(0xFF333333) : AppColors.screenDivider,
+        ),
       ),
       child: Row(
         children: [
           Container(
-            padding: const EdgeInsets.all(6),
+            padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
               color: AppColors.primary.withOpacity(0.1),
-              borderRadius: BorderRadius.circular(6),
+              shape: BoxShape.circle,
             ),
             child: Icon(
               Icons.person,
-              size: 18,
               color: AppColors.primary,
+              size: 24,
             ),
           ),
           const SizedBox(width: 12),
@@ -1340,121 +1259,25 @@ class _CotisationFormScreenState extends ConsumerState<CotisationFormScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Adhérent',
+                  widget.adherent!.nomComplet,
                   style: TextStyle(
-                    fontSize: 12,
-                    color: Colors.grey.shade600,
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                    color: isDarkMode ? Colors.white : AppColors.screenTextPrimary,
                   ),
                 ),
+                const SizedBox(height: 4),
                 Text(
-                  widget.adherent!.nomComplet,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                    color: Colors.black87,
+                  widget.adherent!.telephone,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: isDarkMode ? Colors.white70 : AppColors.screenTextSecondary,
                   ),
                 ),
               ],
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildAnimatedField(
-    bool isDarkMode, {
-    required TextEditingController controller,
-    required String label,
-    required IconData icon,
-    required bool isRequired,
-    required String fieldKey,
-    TextInputType? keyboardType,
-    int maxLines = 1,
-    String? Function(String?)? validator,
-    Function(String)? onChanged,
-  }) {
-    final isFocused = _fieldFocused[fieldKey] ?? false;
-    
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 200),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: isFocused 
-              ? AppColors.primary 
-              : Colors.grey.shade300,
-          width: isFocused ? 2 : 1,
-        ),
-        boxShadow: isFocused
-            ? [
-                BoxShadow(
-                  color: AppColors.primary.withOpacity(0.2),
-                  blurRadius: 6,
-                  offset: const Offset(0, 2),
-                ),
-              ]
-            : [
-                BoxShadow(
-                  color: Colors.grey.shade200,
-                  blurRadius: 2,
-                  offset: const Offset(0, 1),
-                ),
-              ],
-      ),
-      child: TextFormField(
-        controller: controller,
-        keyboardType: keyboardType,
-        maxLines: maxLines,
-        validator: validator,
-        onChanged: onChanged,
-        style: const TextStyle(
-          fontSize: 14,
-          color: Colors.black87,
-        ),
-        decoration: InputDecoration(
-          labelText: '$label${isRequired ? ' *' : ''}',
-          labelStyle: TextStyle(
-            color: isFocused 
-                ? AppColors.primary 
-                : Colors.grey.shade600,
-            fontSize: 12,
-          ),
-          prefixIcon: Container(
-            margin: const EdgeInsets.all(8),
-            padding: const EdgeInsets.all(6),
-            decoration: BoxDecoration(
-              color: isFocused 
-                  ? AppColors.primary.withOpacity(0.1)
-                  : Colors.grey.shade100,
-              borderRadius: BorderRadius.circular(6),
-            ),
-            child: Icon(
-              icon,
-              size: 18,
-              color: isFocused 
-                  ? AppColors.primary 
-                  : Colors.grey.shade600,
-            ),
-          ),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide.none,
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide.none,
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide.none,
-          ),
-          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-        ),
-        onTap: () => setState(() => _fieldFocused[fieldKey] = true),
-        onTapOutside: (_) => setState(() => _fieldFocused[fieldKey] = false),
-        onEditingComplete: () => setState(() => _fieldFocused[fieldKey] = false),
       ),
     );
   }
@@ -1474,68 +1297,26 @@ class _CotisationFormScreenState extends ConsumerState<CotisationFormScreen>
       child: Row(
         children: [
           Expanded(
-            child: TextButton(
+            child: CustomButton(
+              text: AppStrings.annuler,
               onPressed: () => Navigator.pop(context),
-              style: TextButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  side: BorderSide(
-                    color: Colors.grey.shade300,
-                  ),
-                ),
-              ),
-              child: Text(
-                AppStrings.annuler,
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                  color: Colors.grey.shade700,
-                ),
-              ),
+              color: Colors.grey.shade300,
+              isLight: true,
+              borderColor: Colors.grey.shade300,
             ),
           ),
           const SizedBox(width: 12),
           Expanded(
             flex: 2,
-            child: ElevatedButton(
+            child: CustomButton(
+              text: _cotisationExistante != null && widget.cotisation == null 
+                  ? 'Cotisation existante'
+                  : (widget.cotisation == null ? 'Enregistrer' : 'Modifier'),
               onPressed: (_isLoading || (_cotisationExistante != null && widget.cotisation == null)) ? null : _saveCotisation,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: _cotisationExistante != null && widget.cotisation == null 
-                    ? Colors.grey.shade400 
-                    : AppColors.primary,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                elevation: 0,
-              ),
-              child: _isLoading
-                  ? Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        const Text('Enregistrement...', style: TextStyle(fontSize: 14)),
-                      ],
-                    )
-                  : Text(
-                      _cotisationExistante != null && widget.cotisation == null 
-                          ? 'Cotisation existante'
-                          : (widget.cotisation == null ? 'Enregistrer' : 'Modifier'),
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
+              color: _cotisationExistante != null && widget.cotisation == null 
+                  ? Colors.grey.shade400 
+                  : AppColors.primary,
+              isLoading: _isLoading,
             ),
           ),
         ],

@@ -1,0 +1,1538 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:parents_responsable/config/app_colors.dart';
+import 'package:parents_responsable/config/app_dimensions.dart';
+import 'package:parents_responsable/models/ecole.dart';
+import 'package:parents_responsable/services/integration_service.dart';
+import 'package:parents_responsable/services/pouls_scolaire_api_service.dart';
+import 'package:parents_responsable/services/text_size_service.dart';
+import 'package:parents_responsable/widgets/bottom_sheets/reusable_bottom_sheet.dart';
+import 'package:parents_responsable/widgets/components/custom_date_input.dart';
+import 'package:parents_responsable/widgets/components/custom_select_input.dart';
+import 'package:parents_responsable/widgets/components/custom_button.dart';
+import 'package:parents_responsable/widgets/components/custom_text_input.dart';
+import 'package:parents_responsable/widgets/components/custom_error_state.dart';
+import 'package:parents_responsable/widgets/custom_file_field.dart';
+import 'package:parents_responsable/widgets/custom_loader.dart';
+import 'package:parents_responsable/widgets/snackbar.dart';
+
+import '../components/bottom_spacer.dart';
+
+
+// ═══════════════════════════════════════════════════════════════════════════════
+//  showIntegrationBottomSheet — Fonction utilitaire d'affichage
+// ═══════════════════════════════════════════════════════════════════════════════
+
+/// Affiche le bottom sheet d'intégration pour un établissement donné.
+void showIntegrationBottomSheet({
+  required BuildContext context,
+  Ecole? ecole,
+  GlobalKey<ScaffoldMessengerState>? scaffoldMessengerKey,
+  void Function(String demandeUid)? onSuccess,
+  void Function(String error)? onError,
+  String? imagePath,
+  Color? imageBackgroundColor,
+  double? imageBorderRadius,
+}) {
+  ReusableBottomSheet.show(
+    context: context,
+    title: 'Intégrer',
+    subtitle: 'Nous rejoindre',
+    icon: Icons.person_add_alt_1_rounded,
+    iconColor: const Color(0xFF3B82F6),
+    imagePath: imagePath,
+    iconBackgroundColor: imageBackgroundColor,
+    imageBorderRadius: imageBorderRadius,
+    initialChildSize: 0.95,
+    minChildSize: 0.5,
+    maxChildSize: 0.95,
+    useDraggable: false,
+    useKeyboardPadding: false,
+    wrapWithScrollView: false,
+    content: IntegrationFormContent(
+      ecole: ecole,
+      scaffoldMessengerKey: scaffoldMessengerKey,
+      onSuccess: onSuccess,
+      onError: onError,
+    ),
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+//  IntegrationFormContent — Contenu du formulaire (logique + UI)
+// ═══════════════════════════════════════════════════════════════════════════════
+
+class IntegrationFormContent extends StatefulWidget {
+  final Ecole? ecole;
+  final GlobalKey<ScaffoldMessengerState>? scaffoldMessengerKey;
+  final void Function(String demandeUid)? onSuccess;
+  final void Function(String error)? onError;
+
+  const IntegrationFormContent({
+    super.key,
+    this.ecole,
+    this.scaffoldMessengerKey,
+    this.onSuccess,
+    this.onError,
+  });
+
+  @override
+  State<IntegrationFormContent> createState() => _IntegrationFormContentState();
+}
+
+class _IntegrationFormContentState extends State<IntegrationFormContent> {
+  static const _actionColor = Color(0xFF3B82F6);
+  final PoulsScolaireApiService _poulsApiService = PoulsScolaireApiService();
+  final TextSizeService _textSizeService = TextSizeService();
+
+  // ── Wizard state ────────────────────────────────────────────────────────
+  int _currentStep = 0;
+  final int _totalSteps = 6;
+
+  // ── Step titles ───────────────────────────────────────────────────────────
+  final List<String> _stepTitles = [
+    'Sélection de l\'établissement',
+    'Informations de l\'élève',
+    'Contacts et Parents',
+    'Scolarité antérieure',
+    'Documents et finalisation',
+    'Récapitulatif',
+  ];
+
+  // ── Step icons ─────────────────────────────────────────────────────────────
+  final List<IconData> _stepIcons = [
+    Icons.school_rounded,
+    Icons.person_rounded,
+    Icons.phone_rounded,
+    Icons.school_rounded,
+    Icons.description_rounded,
+    Icons.summarize_rounded,
+  ];
+
+  // ── Sélection d'établissement ─────────────────────────────────────────────
+  List<Ecole> _ecoles = [];
+  int? _selectedEcoleId;
+  String? _selectedEcoleName;
+  String? _selectedEcoleParametre;
+  bool _isLoadingEcoles = false;
+  bool _hasAttemptedLoad = false;
+  String? _ecoleErrorMessage;
+
+  // ── Champs de formulaire ─────────────────────────────────────────────────
+  final _studentNameController = TextEditingController();
+  final _studentFirstNameController = TextEditingController();
+  final _matriculeController = TextEditingController();
+  final _birthDateController = TextEditingController();
+  final _lieuNaissanceController = TextEditingController();
+  final _nationaliteController = TextEditingController();
+  final _adresseController = TextEditingController();
+  final _contact1Controller = TextEditingController();
+  final _contact2Controller = TextEditingController();
+  final _nomPereController = TextEditingController();
+  final _nomMereController = TextEditingController();
+  final _nomTuteurController = TextEditingController();
+  final _niveauAntController = TextEditingController();
+  final _ecoleAntController = TextEditingController();
+  final _moyenneAntController = TextEditingController();
+  final _rangAntController = TextEditingController();
+  final _decisionAntController = TextEditingController();
+  final _motifController = TextEditingController();
+  final _filiereController = TextEditingController();
+
+
+  // ── Sélecteurs ───────────────────────────────────────────────────────────
+  String _selectedSexe = 'M';
+  String _selectedStatutAff = 'Affecté';
+
+  // ── Fichiers ─────────────────────────────────────────────────────────────
+  String? _bulletinFile;
+  String? _certificatVaccinationFile;
+  String? _certificatScolariteFile;
+  String? _extraitNaissanceFile;
+  String? _cniParentFile;
+
+  // ── États d'erreur ────────────────────────────────────────────────────────
+  bool _studentNameError = false;
+  bool _studentFirstNameError = false;
+  bool _matriculeError = false;
+  bool _birthDateError = false;
+  bool _lieuNaissanceError = false;
+  bool _adresseError = false;
+  bool _contact1Error = false;
+  bool _nomPereError = false;
+  bool _nomMereError = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _textSizeService.addListener(() {
+      if (mounted) setState(() {});
+    });
+    _loadEcoles();
+
+    _studentNameController.addListener(() {
+      if (_studentNameController.text.isNotEmpty && _studentNameError) {
+        setState(() => _studentNameError = false);
+      }
+      setState(() {});
+    });
+    _studentFirstNameController.addListener(() {
+      if (_studentFirstNameController.text.isNotEmpty &&
+          _studentFirstNameError) {
+        setState(() => _studentFirstNameError = false);
+      }
+      setState(() {});
+    });
+    _matriculeController.addListener(() {
+      if (_matriculeController.text.isNotEmpty && _matriculeError) {
+        setState(() => _matriculeError = false);
+      }
+      setState(() {});
+    });
+    _birthDateController.addListener(() {
+      if (_birthDateController.text.isNotEmpty && _birthDateError) {
+        setState(() => _birthDateError = false);
+      }
+      setState(() {});
+    });
+    _lieuNaissanceController.addListener(() {
+      if (_lieuNaissanceController.text.isNotEmpty && _lieuNaissanceError) {
+        setState(() => _lieuNaissanceError = false);
+      }
+      setState(() {});
+    });
+    _nationaliteController.addListener(() => setState(() {}));
+    _adresseController.addListener(() {
+      if (_adresseController.text.isNotEmpty && _adresseError) {
+        setState(() => _adresseError = false);
+      }
+      setState(() {});
+    });
+    _contact1Controller.addListener(() {
+      if (_contact1Controller.text.isNotEmpty && _contact1Error) {
+        setState(() => _contact1Error = false);
+      }
+      setState(() {});
+    });
+    _contact2Controller.addListener(() => setState(() {}));
+    _nomPereController.addListener(() {
+      if (_nomPereController.text.isNotEmpty && _nomPereError) {
+        setState(() => _nomPereError = false);
+      }
+      setState(() {});
+    });
+    _nomMereController.addListener(() {
+      if (_nomMereController.text.isNotEmpty && _nomMereError) {
+        setState(() => _nomMereError = false);
+      }
+      setState(() {});
+    });
+    _nomTuteurController.addListener(() => setState(() {}));
+    _niveauAntController.addListener(() => setState(() {}));
+    _ecoleAntController.addListener(() => setState(() {}));
+    _moyenneAntController.addListener(() => setState(() {}));
+    _rangAntController.addListener(() => setState(() {}));
+    _decisionAntController.addListener(() => setState(() {}));
+    _motifController.addListener(() => setState(() {}));
+    _filiereController.addListener(() => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _studentNameController.dispose();
+    _studentFirstNameController.dispose();
+    _matriculeController.dispose();
+    _birthDateController.dispose();
+    _lieuNaissanceController.dispose();
+    _nationaliteController.dispose();
+    _adresseController.dispose();
+    _contact1Controller.dispose();
+    _contact2Controller.dispose();
+    _nomPereController.dispose();
+    _nomMereController.dispose();
+    _nomTuteurController.dispose();
+    _niveauAntController.dispose();
+    _ecoleAntController.dispose();
+    _moyenneAntController.dispose();
+    _rangAntController.dispose();
+    _decisionAntController.dispose();
+    _motifController.dispose();
+    _filiereController.dispose();
+    super.dispose();
+  }
+
+  // ── Helpers ───────────────────────────────────────────────────────────────
+  Future<void> _loadEcoles() async {
+    setState(() {
+      _isLoadingEcoles = true;
+      _ecoleErrorMessage = null;
+    });
+    try {
+      final ecoles = await _poulsApiService.getAllEcoles();
+      setState(() {
+        _ecoles = ecoles;
+        _isLoadingEcoles = false;
+        _hasAttemptedLoad = true;
+      });
+      if (ecoles.isEmpty && mounted) {
+        _showSnack('Aucun établissement disponible', isError: true);
+      }
+    } catch (e) {
+      setState(() {
+        _isLoadingEcoles = false;
+        _ecoleErrorMessage = 'Erreur chargement des établissements';
+        _hasAttemptedLoad = true;
+      });
+      final errorStr = e.toString().toLowerCase();
+      final isNetworkError =
+          errorStr.contains('pas de connexion internet') ||
+          errorStr.contains('failed host lookup') ||
+          errorStr.contains('no address associated');
+      
+      if (!isNetworkError && mounted) {
+        _showSnack('Erreur : ${e.toString().replaceAll('Exception: ', '')}', isError: true);
+      }
+    }
+  }
+
+  String _convertDateFormat(String inputDate) {
+    if (inputDate.isEmpty) return '';
+    final cleaned = inputDate.replaceAll(' ', '');
+    final regex = RegExp(r'^(\d{2})/(\d{2})/(\d{4})$');
+    if (!regex.hasMatch(cleaned)) return inputDate;
+    final m = regex.firstMatch(cleaned)!;
+    return '${m.group(3)}-${m.group(2)}-${m.group(1)}';
+  }
+
+  void _showSnack(String message, {bool isError = false}) {
+    final messenger =
+        widget.scaffoldMessengerKey?.currentState ??
+        ScaffoldMessenger.of(context);
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: isError ? Colors.red[400] : const Color(0xFFF59E0B),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        margin: const EdgeInsets.all(16),
+      ),
+    );
+  }
+
+  // ── Navigation methods ───────────────────────────────────────────────────
+  void _nextStep() {
+    if (_currentStep < _totalSteps - 1) {
+      if (_validateCurrentStep()) {
+        setState(() => _currentStep++);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          // No scroll controller anymore, ReusableBottomSheet handles scroll
+        });
+      }
+    } else {
+      _submit();
+    }
+  }
+
+  void _previousStep() {
+    if (_currentStep > 0) {
+      setState(() => _currentStep--);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        // No scroll controller anymore, ReusableBottomSheet handles scroll
+      });
+    }
+  }
+
+  bool _validateCurrentStep() {
+    switch (_currentStep) {
+      case 0:
+        if (_selectedEcoleId == null) {
+          CartSnackBar.showOverlay(
+            context,
+            productName: 'Erreur',
+            message: 'Veuillez sélectionner un établissement',
+            backgroundColor: Colors.red[400],
+          );
+          return false;
+        }
+        return true;
+
+      case 1:
+        if (_studentNameController.text.isEmpty ||
+            _studentFirstNameController.text.isEmpty ||
+            _birthDateController.text.isEmpty ||
+            _lieuNaissanceController.text.isEmpty) {
+          CartSnackBar.showOverlay(
+            context,
+            productName: 'Erreur',
+            message: 'Veuillez remplir tous les champs obligatoires',
+            backgroundColor: Colors.red[400],
+          );
+          return false;
+        }
+        final dateRegex = RegExp(r'^\d{2}/\d{2}/\d{4}$');
+        if (!dateRegex.hasMatch(_birthDateController.text)) {
+          CartSnackBar.showOverlay(
+            context,
+            productName: 'Erreur',
+            message: 'Format de date invalide. Utilisez JJ/MM/AAAA',
+            backgroundColor: Colors.red[400],
+          );
+          return false;
+        }
+        return true;
+
+      case 2:
+        if (_contact1Controller.text.isEmpty ||
+            _nomPereController.text.isEmpty ||
+            _nomMereController.text.isEmpty) {
+          CartSnackBar.showOverlay(
+            context,
+            productName: 'Erreur',
+            message: 'Veuillez remplir tous les champs obligatoires',
+            backgroundColor: Colors.red[400],
+          );
+          return false;
+        }
+        return true;
+
+      case 3:
+      case 4:
+      case 5:
+        return true;
+
+      default:
+        return true;
+    }
+  }
+
+  bool _canNavigateToNext() {
+    switch (_currentStep) {
+      case 0:
+        return _selectedEcoleId != null;
+
+      case 1:
+        return _studentNameController.text.isNotEmpty ||
+            _studentFirstNameController.text.isNotEmpty ||
+            _matriculeController.text.isNotEmpty ||
+            _birthDateController.text.isNotEmpty ||
+            _adresseController.text.isNotEmpty ||
+            _lieuNaissanceController.text.isNotEmpty ||
+            _nationaliteController.text.isNotEmpty;
+
+      case 2:
+        return _contact1Controller.text.isNotEmpty ||
+            _contact2Controller.text.isNotEmpty ||
+            _nomPereController.text.isNotEmpty ||
+            _nomMereController.text.isNotEmpty ||
+            _nomTuteurController.text.isNotEmpty;
+
+      case 3:
+      case 4:
+      case 5:
+        return true;
+
+      default:
+        return true;
+    }
+  }
+
+  // ── Soumission ────────────────────────────────────────────────────────────
+  Future<void> _submit() async {
+    setState(() {
+      _studentNameError = false;
+      _studentFirstNameError = false;
+      _matriculeError = false;
+      _birthDateError = false;
+      _lieuNaissanceError = false;
+      _adresseError = false;
+      _contact1Error = false;
+      _nomPereError = false;
+      _nomMereError = false;
+    });
+
+    bool hasError = false;
+    if (_studentNameController.text.isEmpty) {
+      setState(() => _studentNameError = true);
+      hasError = true;
+    }
+    if (_studentFirstNameController.text.isEmpty) {
+      setState(() => _studentFirstNameError = true);
+      hasError = true;
+    }
+    if (_birthDateController.text.isEmpty) {
+      setState(() => _birthDateError = true);
+      hasError = true;
+    }
+    if (_lieuNaissanceController.text.isEmpty) {
+      setState(() => _lieuNaissanceError = true);
+      hasError = true;
+    }
+    if (_contact1Controller.text.isEmpty) {
+      setState(() => _contact1Error = true);
+      hasError = true;
+    }
+    if (_nomPereController.text.isEmpty) {
+      setState(() => _nomPereError = true);
+      hasError = true;
+    }
+    if (_nomMereController.text.isEmpty) {
+      setState(() => _nomMereError = true);
+      hasError = true;
+    }
+
+    if (hasError) {
+      _showSnack('Veuillez remplir tous les champs obligatoires');
+      return;
+    }
+
+    final dateRegex = RegExp(r'^\d{2}/\d{2}/\d{4}$');
+    if (!dateRegex.hasMatch(_birthDateController.text)) {
+      setState(() => _birthDateError = true);
+      _showSnack('Format de date invalide. Utilisez JJ/MM/AAAA');
+      return;
+    }
+
+    final requestData = <String, dynamic>{
+      'nom': _studentNameController.text,
+      'prenoms': _studentFirstNameController.text,
+      'matricule': _matriculeController.text,
+      'sexe': _selectedSexe,
+      'date_naissance': _convertDateFormat(_birthDateController.text),
+      'lieu_naissance': _lieuNaissanceController.text,
+      'nationalite': _nationaliteController.text.isNotEmpty
+          ? _nationaliteController.text
+          : 'Ivoirienne',
+      'adresse': _adresseController.text,
+      'contact_1': _contact1Controller.text,
+      'contact_2': _contact2Controller.text,
+      'nom_pere': _nomPereController.text.isNotEmpty
+          ? _nomPereController.text
+          : null,
+      'nom_mere': _nomMereController.text.isNotEmpty
+          ? _nomMereController.text
+          : null,
+      'nom_tuteur': _nomTuteurController.text,
+      'niveau_ant': _niveauAntController.text,
+      'ecole_ant': _ecoleAntController.text,
+      'moyenne_ant': _moyenneAntController.text,
+      'rang_ant': _rangAntController.text.isNotEmpty
+          ? int.tryParse(_rangAntController.text)
+          : '',
+      'decision_ant': _decisionAntController.text,
+      'bulletin': _bulletinFile ?? '',
+      'certificat_vaccination': _certificatVaccinationFile ?? '',
+      'certificat_scolarite': _certificatScolariteFile ?? '',
+      'extrait_naissance': _extraitNaissanceFile ?? '',
+      'cni_parent': _cniParentFile ?? '',
+      'motif': _motifController.text.isNotEmpty
+          ? _motifController.text
+          : 'Nouvelle inscription',
+      'statut_aff': _selectedStatutAff,
+      'filiere': _filiereController.text.isNotEmpty
+          ? _filiereController.text
+          : 'primaire',
+    };
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      barrierColor: Colors.transparent,
+      builder: (_) => CustomLoader(
+        message: 'Envoi de la demande...',
+        loaderColor: Colors.red,
+        size: 80.0,
+        showBackground: true,
+        backgroundColor: Colors.white.withOpacity(0.9),
+      ),
+    );
+
+    try {
+      final result = await IntegrationService.submitIntegrationRequest(
+        _selectedEcoleParametre ?? '',
+        requestData,
+      );
+      Navigator.of(context).pop();
+
+      if (result['success'] == true) {
+        final demandeUid = result['data']?['demande_uid'] as String? ?? '';
+
+        if (mounted) {
+          CartSnackBar.showOverlay(
+            context,
+            productName: 'Succès',
+            message: 'Demande d\'intégration envoyée avec succès!',
+            backgroundColor: Colors.green[500],
+          );
+        }
+
+        widget.onSuccess?.call(demandeUid);
+
+        await Future.delayed(const Duration(milliseconds: 1500));
+
+        if (mounted) {
+          Navigator.of(context).pop();
+        }
+
+        if (demandeUid.isNotEmpty && mounted) {
+          _showSuccessDialog(demandeUid);
+        }
+      } else {
+        final errMsg = result['error'] ?? 'Erreur lors de l\'envoi';
+        widget.onError?.call(errMsg);
+        if (mounted) {
+          CartSnackBar.showOverlay(
+            context,
+            productName: 'Erreur',
+            message: errMsg,
+            backgroundColor: Colors.red[400],
+          );
+        }
+      }
+    } catch (e) {
+      Navigator.of(context).pop();
+      Navigator.of(context).pop();
+      await Future.delayed(const Duration(milliseconds: 300));
+      final errMsg = e.toString();
+      widget.onError?.call(errMsg);
+      if (mounted) {
+        CartSnackBar.showOverlay(
+          context,
+          productName: 'Erreur',
+          message: 'Erreur: $errMsg',
+          backgroundColor: Colors.red[400],
+        );
+      }
+    }
+  }
+
+  // ── Dialog succès ─────────────────────────────────────────────────────────
+  void _showSuccessDialog(String demandeUid) {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      barrierColor: Colors.black.withOpacity(0.4),
+      builder: (dialogContext) => Dialog(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        child: Container(
+          padding: const EdgeInsets.all(28),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(24),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.08),
+                blurRadius: 30,
+                offset: const Offset(0, 10),
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 72,
+                height: 72,
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFF34D399), Color(0xFF10B981)],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFF10B981).withOpacity(0.3),
+                      blurRadius: 16,
+                      offset: const Offset(0, 6),
+                    ),
+                  ],
+                ),
+                child: const Icon(
+                  Icons.check_rounded,
+                  color: Colors.white,
+                  size: 36,
+                ),
+              ),
+              const SizedBox(height: 20),
+              const Text(
+                'Demande envoyée !',
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF1A1A2E),
+                  letterSpacing: -0.5,
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Votre demande d\'intégration a été soumise avec succès et est en cours de traitement.',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: Color(0xFF8A8A9A),
+                  height: 1.5,
+                ),
+                textAlign: TextAlign.center,
+              ),
+
+              const SizedBox(height: 20),
+              CustomButton(
+                text: 'OK, j\'ai compris',
+                onPressed: () {
+                  Navigator.pop(dialogContext);
+                },
+                color: AppColors.screenOrange,
+                height: 48,
+                fontSize: 15,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  //  Build
+  // ═══════════════════════════════════════════════════════════════════════════
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // ── Progress indicator ────────────────────────────────────────────
+        _buildProgressIndicator(),
+        const SizedBox(height: 20),
+
+        // ── Contenu de l'étape ────────────────────────────────────────────
+        Expanded(
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _buildCurrentStep(),
+                const SizedBox(height: 16),
+              ],
+            ),
+          ),
+        ),
+
+        // ── Navigation buttons ────────────────────────────────────────────
+        Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.of(context).viewInsets.bottom,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _buildNavigationButtons(),
+              SizedBox(
+                height: MediaQuery.of(context).viewInsets.bottom > 0
+                    ? 20.0
+                    : MediaQuery.of(context).padding.bottom + 24.0,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ── Progress indicator ─────────────────────────────────────────────────────
+  Widget _buildProgressIndicator() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF1E1E1E) : AppColors.screenCard,
+        borderRadius: BorderRadius.circular(
+          AppDimensions.getMediumCardBorderRadius(context),
+        ),
+        boxShadow: AppDimensions.getLightShadow(context),
+      ),
+      child: Column(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: (_currentStep + 1) / _totalSteps,
+              backgroundColor: isDark ? const Color(0xFF333333) : AppColors.screenDivider,
+              valueColor: const AlwaysStoppedAnimation(AppColors.integrationBlue),
+              minHeight: 4,
+            ),
+          ),
+          const SizedBox(height: 14),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              return SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minWidth: constraints.maxWidth),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: List.generate(_totalSteps, (index) {
+                final isCompleted = index < _currentStep;
+                final isCurrent = index == _currentStep;
+                final isClickable = index < _currentStep;
+
+                return GestureDetector(
+                  onTap: isClickable
+                      ? () => setState(() => _currentStep = index)
+                      : null,
+                  child: Container(
+                    margin: const EdgeInsets.only(right: 8),
+                    child: Column(
+                      children: [
+                        AnimatedContainer(
+                          duration: const Duration(milliseconds: 300),
+                          width: isCurrent ? 34 : 28,
+                          height: isCurrent ? 34 : 28,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: isCompleted
+                                ? Colors.green
+                                : isCurrent
+                                ? AppColors.integrationBlue
+                                : (isDark ? const Color(0xFF333333) : AppColors.screenDivider),
+                            boxShadow: isCurrent
+                                ? [
+                                    BoxShadow(
+                                      color:
+                                          AppColors.integrationBlue.withOpacity(0.25),
+                                      blurRadius: 6,
+                                      spreadRadius: 1,
+                                    ),
+                                  ]
+                                : isCompleted
+                                ? [
+                                    BoxShadow(
+                                      color: Colors.green.withOpacity(0.25),
+                                      blurRadius: 4,
+                                      spreadRadius: 1,
+                                    ),
+                                  ]
+                                : null,
+                          ),
+                          child: Icon(
+                            isCompleted
+                                ? Icons.check_rounded
+                                : _stepIcons[index],
+                            color: (isCompleted || isCurrent)
+                                ? Colors.white
+                                : (isDark ? Colors.white38 : AppColors.screenTextSecondary),
+                            size: isCurrent ? 18 : 14,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        SizedBox(
+                          width: 80,
+                          child: Text(
+                            _stepTitles[index],
+                            textAlign: TextAlign.center,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 9,
+                              fontWeight: isCurrent
+                                  ? FontWeight.w700
+                                  : isCompleted
+                                  ? FontWeight.w600
+                                  : FontWeight.w400,
+                              color: isCurrent
+                                  ? AppColors.integrationBlue
+                                  : isCompleted
+                                  ? Colors.green
+                                  : (isDark ? Colors.white54 : AppColors.screenTextSecondary),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }),
+            ), // end Row
+          ), // end ConstrainedBox
+        ); // end SingleChildScrollView
+      },
+    ), // end LayoutBuilder
+    const SizedBox(height: 8),
+  ],
+),
+);
+  }
+
+  // ── Current step content ───────────────────────────────────────────────────
+  Widget _buildCurrentStep() {
+    switch (_currentStep) {
+      case 0:
+        return _buildStep0();
+      case 1:
+        return _buildStep1();
+      case 2:
+        return _buildStep2();
+      case 3:
+        return _buildStep3();
+      case 4:
+        return _buildStep4();
+      case 5:
+        return _buildStep5();
+      default:
+        return const SizedBox.shrink();
+    }
+  }
+
+  // ── Navigation buttons ─────────────────────────────────────────────────────
+  Widget _buildNavigationButtons() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final canNext = _canNavigateToNext();
+
+    return Row(
+      children: [
+        if (_currentStep > 0)
+          CustomButton(
+            text: 'Précédent',
+            onPressed: _previousStep,
+            color: isDark ? Colors.white60 : Colors.grey[700]!,
+            isLight: true,
+            hasBorder: false,
+            icon: Icons.arrow_back_ios_new,
+            width: 120,
+            height: 40,
+            fontSize: 12,
+          ),
+        const Spacer(),
+        CustomButton(
+          text: _currentStep == _totalSteps - 1
+              ? 'Envoyer la demande'
+              : 'Suivant',
+          onPressed: canNext ? _nextStep : null,
+          color: AppColors.integrationBlue,
+          icon: _currentStep == _totalSteps - 1
+              ? null
+              : Icons.arrow_forward_rounded,
+          iconOnRight: true,
+          width: _currentStep == _totalSteps - 1 ? 180 : 120,
+          height: 40,
+          fontSize: 12,
+        ),
+      ],
+    );
+  }
+
+  // ── Step 0: Sélection de l'établissement ──────────────────────────────────
+  Widget _buildStep0() {
+    return _formSectionCard(
+      title: 'Sélection de l\'établissement',
+      icon: Icons.school_rounded,
+      children: [
+        _buildEcoleField(),
+      ],
+    );
+  }
+
+  Widget _buildEcoleField() {
+    if (_isLoadingEcoles && !_hasAttemptedLoad) {
+      return _buildLoadingField('Chargement des établissements...');
+    }
+    if (_isLoadingEcoles && _ecoles.isEmpty) {
+      return CustomErrorState(
+        title: 'Chargement des établissements...',
+        message: 'Veuillez patienter pendant le chargement...',
+        onRetry: _loadEcoles,
+        retryText: 'Réessayer',
+        buttonIsLight: true,
+        buttonWidth: 200,
+        isLoading: true,
+      );
+    }
+    if (_isLoadingEcoles) {
+      return _buildLoadingField('Chargement des établissements...');
+    }
+    if (_ecoles.isEmpty) {
+      return CustomErrorState(
+        title: 'Aucun établissement disponible',
+        message: _ecoleErrorMessage ?? 'Impossible de charger la liste des établissements pour le moment.',
+        onRetry: _loadEcoles,
+        retryText: 'Réessayer',
+        buttonIsLight: true,
+        buttonWidth: 200,
+        isLoading: false,
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 6),
+        CustomSelectInput(
+          label: 'Établissement',
+          value: _selectedEcoleName ?? 'Sélectionner un établissement...',
+          items: _ecoles.map((e) => e.ecoleclibelle).toList(),
+          onChanged: (String selected) {
+            final ecole = _ecoles.firstWhere(
+              (e) => e.ecoleclibelle == selected,
+            );
+            setState(() {
+              _selectedEcoleId = ecole.ecoleid;
+              _selectedEcoleName = selected;
+              _selectedEcoleParametre =
+                  (ecole.paramecole?.isNotEmpty == true)
+                      ? ecole.paramecole
+                      : ecole.parametreCode;
+              _ecoleErrorMessage = null;
+            });
+          },
+          isDarkMode: Theme.of(context).brightness == Brightness.dark,
+          required: true,
+          autoFocusSearch: false,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildLoadingField(String msg) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF222222) : AppColors.screenSurface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: isDark ? const Color(0xFF333333) : AppColors.screenDivider),
+      ),
+      child: Row(
+        children: [
+          const SizedBox(
+            width: 16,
+            height: 16,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              color: AppColors.screenOrange,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Text(
+            msg,
+            style: TextStyle(
+              fontSize: 13,
+              color: isDark ? Colors.white70 : AppColors.screenTextSecondary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+
+  Widget _buildErrorBanner(String message) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF0F0),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.red.withOpacity(0.2)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.error_outline, color: Colors.red[400], size: 16),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message,
+              style: TextStyle(
+                color: Colors.red[700],
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ── Step 1: Student Information ─────────────────────────────────────────────
+  Widget _buildStep1() {
+    return _formSectionCard(
+      title: 'Informations de l\'élève',
+      icon: Icons.person_rounded,
+      children: [
+        CustomTextInput(
+          label: 'Nom',
+          hint: 'Entrez le nom complet',
+          icon: Icons.person_rounded,
+          controller: _studentNameController,
+          required: true,
+          hasError: _studentNameError,
+        ),
+        CustomTextInput(
+          label: 'Prénoms',
+          hint: 'Entrez les prénoms',
+          icon: Icons.person_outline_rounded,
+          controller: _studentFirstNameController,
+          required: true,
+          hasError: _studentFirstNameError,
+        ),
+        CustomTextInput(
+          label: 'Matricule',
+          hint: 'Entrez le matricule',
+          icon: Icons.badge_rounded,
+          controller: _matriculeController,
+          hasError: _matriculeError,
+        ),
+        StatefulBuilder(
+          builder: (context, ss) => _buildDropdown(
+            'Sexe',
+            'Sélectionner le sexe',
+            Icons.person_rounded,
+            value: _selectedSexe,
+            items: ['M', 'F'],
+            onChanged: (v) => ss(() => _selectedSexe = v ?? 'M'),
+          ),
+        ),
+        CustomDateInput(
+          label: 'Date de naissance',
+          hint: 'JJ/MM/AAAA',
+          icon: Icons.cake_rounded,
+          controller: _birthDateController,
+          required: true,
+          hasError: _birthDateError,
+          inputFormatters: [DateInputFormatter()],
+        ),
+        CustomTextInput(
+          label: 'Lieu de naissance',
+          hint: 'Entrez le lieu de naissance',
+          icon: Icons.location_on_rounded,
+          controller: _lieuNaissanceController,
+          required: true,
+          hasError: _lieuNaissanceError,
+        ),
+        CustomTextInput(
+          label: 'Nationalité',
+          hint: 'Entrez la nationalité',
+          icon: Icons.flag_rounded,
+          controller: _nationaliteController,
+        ),
+        CustomTextInput(
+          label: 'Adresse',
+          hint: 'Entrez l\'adresse complète',
+          icon: Icons.home_rounded,
+          controller: _adresseController,
+          maxLines: 2,
+          hasError: _adresseError,
+        ),
+      ],
+    );
+  }
+
+  // ── Step 2: Contacts and Parents ─────────────────────────────────────────────
+  Widget _buildStep2() {
+    return Column(
+      children: [
+        _formSectionCard(
+          title: 'Contacts',
+          icon: Icons.phone_rounded,
+          children: [
+            CustomTextInput(
+              label: 'Contact 1',
+              hint: 'Numéro principal',
+              icon: Icons.phone_rounded,
+              controller: _contact1Controller,
+              keyboardType: TextInputType.phone,
+              required: true,
+              hasError: _contact1Error,
+            ),
+            CustomTextInput(
+              label: 'Contact 2',
+              hint: 'Numéro secondaire',
+              icon: Icons.phone_android_rounded,
+              controller: _contact2Controller,
+              keyboardType: TextInputType.phone,
+            ),
+          ],
+        ),
+        _formSectionCard(
+          title: 'Informations des parents',
+          icon: Icons.family_restroom_rounded,
+          children: [
+            CustomTextInput(
+              label: 'Nom du père',
+              hint: 'Nom complet du père',
+              icon: Icons.person_rounded,
+              controller: _nomPereController,
+              required: true,
+              hasError: _nomPereError,
+            ),
+            CustomTextInput(
+              label: 'Nom de la mère',
+              hint: 'Nom complet de la mère',
+              icon: Icons.person_outline_rounded,
+              controller: _nomMereController,
+              required: true,
+              hasError: _nomMereError,
+            ),
+            CustomTextInput(
+              label: 'Nom du tuteur',
+              hint: 'Nom du tuteur (optionnel)',
+              icon: Icons.supervisor_account_rounded,
+              controller: _nomTuteurController,
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  // ── Step 3: Previous Schooling ───────────────────────────────────────────────
+  Widget _buildStep3() {
+    return _formSectionCard(
+      title: 'Scolarité antérieure',
+      icon: Icons.school_rounded,
+      children: [
+        CustomTextInput(
+          label: 'Niveau antérieur',
+          hint: 'Ex: CP1, 6ème...',
+          icon: Icons.school_rounded,
+          controller: _niveauAntController,
+        ),
+        CustomTextInput(
+          label: 'École antérieure',
+          hint: 'Nom de l\'école précédente',
+          icon: Icons.account_balance_rounded,
+          controller: _ecoleAntController,
+        ),
+        CustomTextInput(
+          label: 'Moyenne antérieure',
+          hint: 'Ex: 12.5',
+          icon: Icons.grade_rounded,
+          controller: _moyenneAntController,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        ),
+        CustomTextInput(
+          label: 'Rang antérieur',
+          hint: 'Ex: 3ème',
+          icon: Icons.format_list_numbered_rounded,
+          controller: _rangAntController,
+          keyboardType: TextInputType.number,
+        ),
+        CustomTextInput(
+          label: 'Décision',
+          hint: 'Ex: Passage, Redoublement...',
+          icon: Icons.gavel_rounded,
+          controller: _decisionAntController,
+        ),
+      ],
+    );
+  }
+
+  // ── Step 4: Documents and Finalization ────────────────────────────────────
+  Widget _buildStep4() {
+    return Column(
+      children: [
+        _formSectionCard(
+          title: 'Documents à fournir',
+          icon: Icons.description_rounded,
+          children: [
+            CustomFileField(
+              label: 'Bulletin scolaire',
+              hint: 'Sélectionner le bulletin',
+              icon: Icons.description_rounded,
+              fileName: _bulletinFile,
+              onTap: () => _showFilePickerMessage('bulletin'),
+            ),
+            CustomFileField(
+              label: 'Certificat de vaccination',
+              hint: 'Sélectionner le certificat',
+              icon: Icons.medical_services_rounded,
+              fileName: _certificatVaccinationFile,
+              onTap: () => _showFilePickerMessage('certificat_vaccination'),
+            ),
+            CustomFileField(
+              label: 'Certificat de scolarité',
+              hint: 'Sélectionner le certificat',
+              icon: Icons.school_rounded,
+              fileName: _certificatScolariteFile,
+              onTap: () => _showFilePickerMessage('certificat_scolarite'),
+            ),
+            CustomFileField(
+              label: 'Extrait de naissance',
+              hint: 'Sélectionner l\'extrait',
+              icon: Icons.card_membership_rounded,
+              fileName: _extraitNaissanceFile,
+              onTap: () => _showFilePickerMessage('extrait_naissance'),
+            ),
+            CustomFileField(
+              label: 'CNI des parents',
+              hint: 'Sélectionner la CNI',
+              icon: Icons.credit_card_rounded,
+              fileName: _cniParentFile,
+              onTap: () => _showFilePickerMessage('cni_parent'),
+            ),
+          ],
+        ),
+        _formSectionCard(
+          title: 'Détails de la demande',
+          icon: Icons.note_rounded,
+          children: [
+            CustomTextInput(
+              label: 'Motif',
+              hint: 'Ex: Nouvelle inscription, Transfert...',
+              icon: Icons.note_rounded,
+              controller: _motifController,
+            ),
+            StatefulBuilder(
+              builder: (context, ss) => _buildDropdown(
+                'Statut d\'affectation',
+                'Sélectionner le statut',
+                Icons.assignment_turned_in_rounded,
+                value: _selectedStatutAff,
+                items: ['Affecté', 'En attente', 'Refusé'],
+                onChanged: (v) =>
+                    ss(() => _selectedStatutAff = v ?? 'Affecté'),
+              ),
+            ),
+            CustomTextInput(
+              label: 'Filière',
+              hint: 'Ex: primaire, secondaire, technique...',
+              icon: Icons.category_rounded,
+              controller: _filiereController,
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  // ── Step 5: Récapitulatif ──────────────────────────────────────────────────
+  Widget _buildStep5() {
+    return Column(
+      children: [
+        _formSectionCard(
+          title: 'Récapitulatif de la demande',
+          icon: Icons.summarize_rounded,
+          children: [
+            _buildSummaryItem('Informations élève', [
+              'Nom: ${_studentNameController.text}',
+              'Prénoms: ${_studentFirstNameController.text}',
+              'Matricule: ${_matriculeController.text}',
+              'Sexe: $_selectedSexe',
+              'Date de naissance: ${_birthDateController.text}',
+              'Lieu: ${_lieuNaissanceController.text}',
+              'Nationalité: ${_nationaliteController.text}',
+              'Adresse: ${_adresseController.text}',
+            ]),
+            const SizedBox(height: 16),
+            _buildSummaryItem('Contacts et Parents', [
+              'Contact 1: ${_contact1Controller.text}',
+              'Contact 2: ${_contact2Controller.text}',
+              'Nom du père: ${_nomPereController.text}',
+              'Nom de la mère: ${_nomMereController.text}',
+              if (_nomTuteurController.text.isNotEmpty)
+                'Nom du tuteur: ${_nomTuteurController.text}',
+            ]),
+            const SizedBox(height: 16),
+            _buildSummaryItem('Scolarité antérieure', [
+              if (_niveauAntController.text.isNotEmpty)
+                'Niveau: ${_niveauAntController.text}',
+              if (_ecoleAntController.text.isNotEmpty)
+                'École: ${_ecoleAntController.text}',
+              if (_moyenneAntController.text.isNotEmpty)
+                'Moyenne: ${_moyenneAntController.text}',
+              if (_rangAntController.text.isNotEmpty)
+                'Rang: ${_rangAntController.text}',
+              if (_decisionAntController.text.isNotEmpty)
+                'Décision: ${_decisionAntController.text}',
+            ]),
+            const SizedBox(height: 16),
+            _buildSummaryItem('Détails de la demande', [
+              'Motif: ${_motifController.text}',
+              'Statut: $_selectedStatutAff',
+              'Filière: ${_filiereController.text}',
+            ]),
+            const SizedBox(height: 16),
+            _buildSummaryItem('Documents', [
+              if (_bulletinFile != null) '✅ Bulletin scolaire',
+              if (_certificatVaccinationFile != null)
+                '✅ Certificat de vaccination',
+              if (_certificatScolariteFile != null)
+                '✅ Certificat de scolarité',
+              if (_extraitNaissanceFile != null) '✅ Extrait de naissance',
+              if (_cniParentFile != null) '✅ CNI des parents',
+              if (_bulletinFile == null &&
+                  _certificatVaccinationFile == null &&
+                  _certificatScolariteFile == null &&
+                  _extraitNaissanceFile == null &&
+                  _cniParentFile == null)
+                'Aucun document sélectionné',
+            ]),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSummaryItem(String title, List<String> items) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF222222) : AppColors.screenSurface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: isDark ? const Color(0xFF333333) : AppColors.screenDivider.withOpacity(0.3)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: isDark ? Colors.white : AppColors.screenTextPrimary,
+            ),
+          ),
+          const SizedBox(height: 12),
+          ...items
+              .where((item) => item.isNotEmpty)
+              .map(
+                (item) => Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 4,
+                        height: 4,
+                        margin: const EdgeInsets.only(top: 8, right: 8),
+                        decoration: const BoxDecoration(
+                          color: AppColors.screenOrange,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      Expanded(
+                        child: Text(
+                          item,
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: isDark ? Colors.white70 : AppColors.screenTextSecondary,
+                            height: 1.4,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+        ],
+      ),
+    );
+  }
+
+  // ── UI helpers ────────────────────────────────────────────────────────────
+  void _showFilePickerMessage(String fileType) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Sélection de fichier pour: $fileType'),
+        backgroundColor: AppColors.screenOrange,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        margin: const EdgeInsets.all(16),
+      ),
+    );
+  }
+
+  Widget _formSectionCard({
+    required String title,
+    required IconData icon,
+    required List<Widget> children,
+  }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 20),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF1E1E1E) : AppColors.screenCard,
+        borderRadius: BorderRadius.circular(
+          AppDimensions.getLargeCardBorderRadius(context),
+        ),
+        boxShadow: AppDimensions.getLightShadow(context),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+            child: Row(
+              children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: isDark
+                        ? AppColors.screenOrange.withOpacity(0.15)
+                        : AppColors.screenOrangeLight,
+                    borderRadius: BorderRadius.circular(
+                      AppDimensions.getBadgeBorderRadius(context),
+                    ),
+                  ),
+                  child: Icon(icon, color: AppColors.screenOrange, size: 18),
+                ),
+                const SizedBox(width: 10),
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: isDark ? Colors.white : AppColors.screenTextPrimary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+            child: Divider(
+              color: isDark ? const Color(0xFF333333) : AppColors.screenDivider, 
+              height: 1,
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: _intersperse(children, const SizedBox(height: 12)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _intersperse(List<Widget> widgets, Widget separator) {
+    final result = <Widget>[];
+    for (var i = 0; i < widgets.length; i++) {
+      result.add(widgets[i]);
+      if (i < widgets.length - 1) result.add(separator);
+    }
+    return result;
+  }
+
+  Widget _buildDropdown(
+    String label,
+    String hint,
+    IconData icon, {
+    required String? value,
+    required List<String> items,
+    required Function(String?) onChanged,
+    bool required = false,
+  }) {
+    return CustomSelectInput(
+      label: label,
+      value: value ?? hint,
+      items: items,
+      onChanged: (String selected) {
+        onChanged(selected);
+      },
+      isDarkMode: Theme.of(context).brightness == Brightness.dark,
+      required: required,
+      autoFocusSearch: false,
+    );
+  }
+}

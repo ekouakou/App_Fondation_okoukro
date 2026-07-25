@@ -114,6 +114,15 @@ class AppColors {
   static const Color shadowMedium = Color(0x33000000);
   static const Color shadowDark = Color(0x4D000000);
 
+  // Form component color aliases
+  static const Color shopBlue = primary;
+  static const Color screenTextSecondary = Color(0xFF5F6368);
+  static const Color screenTextPrimary = Color(0xFF202124);
+  static const Color screenSurface = Color(0xFFF8FAFC);
+  static const Color screenDivider = Color(0xFFE8EAED);
+  static const Color screenOrange = Color(0xFFFF9800);
+  static const Color inputFocusedBorder = primary;
+
   // ============= GRADIENTS =============
   
   /// Gradient principal bleu
@@ -214,6 +223,18 @@ class AppColors {
       darkColor: borderDark,
       isDark: isDark,
     );
+  }
+
+  /// Déterminer si le mode sombre est actif
+  static bool isDarkMode(BuildContext context) {
+    return Theme.of(context).brightness == Brightness.dark;
+  }
+
+  /// Obtenir la couleur de fond des BottomSheets selon le thème
+  static Color bottomSheetBg(BuildContext context) {
+    return isDarkMode(context)
+        ? const Color.fromARGB(255, 15, 15, 15)
+        : Colors.white;
   }
 }
 

@@ -51,5 +51,18 @@ post_install do |installer|
       end
     end
   end
+
+  # Fix gRPC template syntax issue on Xcode 16+ / Clang 19+ (gRPC-Core & gRPC-C++)
+  Dir.glob(File.join(installer.sandbox.root, '**/basic_seq.h')).each do |grpc_header|
+    if File.exist?(grpc_header)
+      system("chmod +w #{grpc_header}")
+      text = File.read(grpc_header)
+      if text.include?('Traits::template CallSeqFactory(') && !text.include?('Traits::template CallSeqFactory<>(')
+        updated_text = text.gsub('Traits::template CallSeqFactory(', 'Traits::template CallSeqFactory<>(')
+        File.write(grpc_header, updated_text)
+      end
+    end
+  end
 end
+
 

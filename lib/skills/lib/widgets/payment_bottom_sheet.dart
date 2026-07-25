@@ -1,0 +1,444 @@
+import 'package:flutter/material.dart';
+import '../config/app_colors.dart';
+import 'custom_loader.dart';
+import 'components/custom_text_input.dart';
+import 'components/custom_button.dart';
+import 'components/custom_error_state.dart';
+import 'bottom_sheets/reusable_bottom_sheet.dart';
+
+class PaymentBottomSheet extends StatefulWidget {
+  final String? childName;
+  final String? matricule;
+  final String? debutReservation;
+  final String? finReservation;
+  final String? title;
+  final String? description;
+  final IconData? icon;
+  final String? imagePath;
+  final Color? imageBackgroundColor;
+  final double? imageBorderRadius;
+  final dynamic montantReservation;
+  final Future<Map<String, dynamic>?> Function()? loadReservationData;
+
+  /// Appelé au tap "Payer". Retourne `true` si c'est un paiement en ligne
+  /// (le sheet reste ouvert pour le polling) ou `false` pour un paiement
+  /// cash (le sheet se ferme normalement).
+  ///
+  /// Le callback doit lancer l'opération et renvoyer un [PaymentResult].
+  final Future<PaymentResult> Function(String montant, String matricule)
+  onPayment;
+
+  const PaymentBottomSheet({
+    super.key,
+    this.childName,
+    this.matricule,
+    this.debutReservation,
+    this.finReservation,
+    this.title,
+    this.description,
+    this.icon,
+    this.imagePath,
+    this.imageBackgroundColor,
+    this.imageBorderRadius,
+    this.montantReservation,
+    this.loadReservationData,
+    required this.onPayment,
+  });
+
+  static Future<void> show({
+    required BuildContext context,
+    String? childName,
+    String? matricule,
+    String? debutReservation,
+    String? finReservation,
+    String? title,
+    String? description,
+    IconData? icon,
+    String? imagePath,
+    Color? imageBackgroundColor,
+    double? imageBorderRadius,
+    dynamic montantReservation,
+    Future<Map<String, dynamic>?> Function()? loadReservationData,
+    required Future<PaymentResult> Function(String montant, String matricule)
+    onPayment,
+  }) {
+    return ReusableBottomSheet.show(
+      context: context,
+      title: title ?? 'Paiement en ligne',
+      subtitle:
+          description ??
+          (childName != null
+              ? 'Entrez le montant à payer pour $childName'
+              : 'Entrez le montant à payer'),
+      icon: icon ?? Icons.payment,
+      iconColor: const Color(0xFFFF7A3C),
+      imagePath: imagePath,
+      imageBorderRadius: imageBorderRadius,
+      initialChildSize: 0.8,
+      minChildSize: 0.5,
+      maxChildSize: 0.95,
+      contentPadding: EdgeInsets.zero,
+      content: PaymentBottomSheet(
+        childName: childName,
+        matricule: matricule,
+        debutReservation: debutReservation,
+        finReservation: finReservation,
+        title: title,
+        description: description,
+        icon: icon,
+        imagePath: imagePath,
+        imageBackgroundColor: imageBackgroundColor,
+        imageBorderRadius: imageBorderRadius,
+        montantReservation: montantReservation,
+        loadReservationData: loadReservationData,
+        onPayment: onPayment,
+      ),
+    );
+  }
+
+  @override
+  State<PaymentBottomSheet> createState() => _PaymentBottomSheetState();
+}
+
+/// Résultat retourné par le callback onPayment.
+class PaymentResult {
+  /// true  → paiement en ligne lancé, NE PAS fermer le sheet
+  /// false → paiement cash / erreur, fermer le sheet normalement
+  final bool isOnlinePayment;
+  final String? errorMessage;
+
+  const PaymentResult.online() : isOnlinePayment = true, errorMessage = null;
+
+  const PaymentResult.cash() : isOnlinePayment = false, errorMessage = null;
+
+  const PaymentResult.error(String message)
+    : isOnlinePayment = false,
+      errorMessage = message;
+}
+
+class _PaymentBottomSheetState extends State<PaymentBottomSheet> {
+  final TextEditingController montantController = TextEditingController();
+  final TextEditingController matriculeController = TextEditingController();
+  bool isLoading = false;
+  bool isFetchingData = false;
+
+  String? _debutReservation;
+  String? _finReservation;
+  dynamic _montantReservation;
+
+  String? _errorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _debutReservation = widget.debutReservation;
+    _finReservation = widget.finReservation;
+    _montantReservation = widget.montantReservation;
+
+    if (widget.matricule != null) {
+      matriculeController.text = widget.matricule!;
+    }
+
+    _updateMontantController();
+
+    if (widget.loadReservationData != null) {
+      _loadData();
+    }
+  }
+
+  void _updateMontantController() {
+    if (_montantReservation != null && _montantReservation.toString() != '0') {
+      montantController.text = _montantReservation.toString();
+    }
+  }
+
+  Future<void> _loadData() async {
+    setState(() {
+      isFetchingData = true;
+      _errorMessage = null;
+    });
+    try {
+      final data = await widget.loadReservationData!();
+      if (data != null && mounted) {
+        setState(() {
+          if (data['debutReservation'] != null)
+            _debutReservation = data['debutReservation'];
+          if (data['finReservation'] != null)
+            _finReservation = data['finReservation'];
+          if (data['montantReservation'] != null)
+            _montantReservation = data['montantReservation'];
+          _updateMontantController();
+        });
+      }
+    } catch (e) {
+      print('Erreur loadReservationData: $e');
+    } finally {
+      if (mounted) {
+        setState(() {
+          isFetchingData = false;
+        });
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    montantController.dispose();
+    matriculeController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _effectuerPaiement() async {
+    FocusScope.of(context).unfocus();
+
+    if (montantController.text.trim().isEmpty) {
+      setState(() {
+        _errorMessage = 'Veuillez entrer un montant';
+      });
+      return;
+    }
+
+    if (matriculeController.text.trim().isEmpty) {
+      setState(() {
+        _errorMessage = 'Veuillez entrer le matricule de l\'élève';
+      });
+      return;
+    }
+
+    setState(() {
+      isLoading = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final result = await widget.onPayment(
+        montantController.text.trim(),
+        matriculeController.text.trim(),
+      );
+
+      if (!mounted) return;
+
+      if (result.isOnlinePayment) {
+        // ─── Paiement en ligne ────────────────────────────────────────────
+        // Le sheet reste ouvert. L'écran parent a déjà lancé le polling et
+        // fermera le sheet lui-même lorsque le paiement sera confirmé.
+        // On arrête juste le loader.
+        setState(() => isLoading = false);
+      } else if (result.errorMessage != null) {
+        // ─── Erreur ───────────────────────────────────────────────────────
+        setState(() {
+          isLoading = false;
+          _errorMessage = result.errorMessage;
+        });
+      } else {
+        // ─── Paiement cash / succès immédiat ──────────────────────────────
+        Navigator.of(context).pop();
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          isLoading = false;
+          _errorMessage = 'Erreur lors du paiement: $e';
+        });
+      }
+    }
+  }
+
+  bool get _isReservationClosed {
+    final now = DateTime.now();
+    bool isClosed = false;
+
+    if (_finReservation != null && _finReservation!.isNotEmpty) {
+      try {
+        final finDate = DateTime.parse(_finReservation!);
+        if (now.isAfter(finDate)) isClosed = true;
+      } catch (_) {}
+    }
+
+    if (_debutReservation != null && _debutReservation!.isNotEmpty) {
+      try {
+        final debutDate = DateTime.parse(_debutReservation!);
+        if (now.isBefore(debutDate)) isClosed = true;
+      } catch (_) {}
+    }
+
+    return isClosed;
+  }
+
+  bool get _isBeforeDebut {
+    if (_debutReservation == null || _debutReservation!.isEmpty) return false;
+    try {
+      final debutDate = DateTime.parse(_debutReservation!);
+      return DateTime.now().isBefore(debutDate);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  String _formatDate(String? dateStr) {
+    if (dateStr == null || dateStr.isEmpty) return '';
+    try {
+      final date = DateTime.parse(dateStr);
+      return '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
+    } catch (e) {
+      return dateStr.substring(0, 10);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isClosed = _isReservationClosed;
+    final isBefore = _isBeforeDebut;
+
+    if (isFetchingData) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 40.0),
+        child: Center(
+          child: CustomLoader(
+            message: 'Vérification de la période de réservation...',
+            loaderColor: AppColors.white,
+            showBackground: true,
+          ),
+        ),
+      );
+    } else if (isClosed) {
+      return CustomErrorState(
+        title: isBefore
+            ? 'Réservation non commencée'
+            : 'Période de réservation terminée',
+        message: isBefore
+            ? 'La période de réservation pour cette école commencera le ${_formatDate(_debutReservation)}.'
+            : 'La période de réservation pour cette école s\'est terminée le ${_formatDate(_finReservation)}. Les paiements ne sont plus autorisés.',
+        icon: isBefore
+            ? Icons.hourglass_empty_rounded
+            : Icons.event_busy_rounded,
+        iconColor: isBefore ? Colors.orange[400] : Colors.red[400],
+        buttonColor: isDark ? Colors.white60 : Colors.grey[700]!,
+        buttonIsLight: true,
+        buttonHasBorder: true,
+        retryText: 'Fermer',
+        onRetry: () => Navigator.of(context).pop(),
+      );
+    } else {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const SizedBox(height: 8),
+            if (_montantReservation != null &&
+                _montantReservation.toString() != '0')
+              Container(
+                margin: const EdgeInsets.only(bottom: 20),
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF4CAF50).withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: const Color(0xFF4CAF50).withOpacity(0.3),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.info_outline, color: Color(0xFF4CAF50)),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        'Montant de la réservation : $_montantReservation FCFA',
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF4CAF50),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            CustomTextInput(
+              label: 'Matricule de l\'élève',
+              hint: 'Ex: 2024001',
+              icon: Icons.person_outline,
+              controller: matriculeController,
+              keyboardType: TextInputType.text,
+              readOnly: widget.matricule != null,
+            ),
+            const SizedBox(height: 20),
+            CustomTextInput(
+              label: 'Montant à payer (FCFA)',
+              hint: 'Ex: 10000',
+              icon: Icons.attach_money,
+              controller: montantController,
+              keyboardType: TextInputType.text,
+            ),
+            const SizedBox(height: 24),
+            if (_errorMessage != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: AppColors.error.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: AppColors.error.withOpacity(0.3),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.error_outline, color: AppColors.error, size: 20),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          _errorMessage!,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                            color: AppColors.error,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 400),
+                child: CustomButton(
+                  text: 'Procéder au paiement',
+                  color: AppColors.screenOrange,
+                  icon: Icons.credit_card_rounded,
+                  onPressed: _effectuerPaiement,
+                  isLoading: isLoading,
+                  height: 50,
+                ),
+              ),
+            ),
+            const SizedBox(height: 24),
+            Center(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.lock_outline, color: Colors.grey[500], size: 16),
+                  const SizedBox(width: 6),
+                  Text(
+                    'Le paiement sera traité via notre partenaire WicPay',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Colors.grey[500],
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+  }
+}

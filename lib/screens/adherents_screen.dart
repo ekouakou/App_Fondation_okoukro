@@ -14,6 +14,10 @@ import '../widgets/loading_widget.dart';
 import '../widgets/empty_state_widget.dart';
 import '../widgets/custom_tab_bar.dart';
 import 'cotisations_screen.dart';
+import '../widgets/bottom_sheets/reusable_bottom_sheet.dart';
+import '../widgets/components/custom_text_input.dart';
+import '../widgets/components/custom_date_input.dart';
+import '../widgets/components/custom_button.dart';
 
 class AdherentsScreen extends ConsumerStatefulWidget {
   @override
@@ -865,22 +869,36 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
   }
 
   void _showAddAdherentDialog() {
-    showModalBottomSheet(
+    ReusableBottomSheet.show(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) => AdherentFormScreen(),
+      title: 'Nouvel Adhérent',
+      subtitle: 'Saisissez les informations du nouvel adhérent',
+      icon: Icons.person_add_rounded,
+      iconColor: AppColors.primary,
+      iconBackgroundColor: AppColors.primary.withOpacity(0.1),
+      initialChildSize: 0.85,
+      minChildSize: 0.5,
+      maxChildSize: 0.95,
+      wrapWithScrollView: false,
+      content: const AdherentFormScreen(),
     ).then((_) {
       ref.read(adherentProvider.notifier).loadAdherents();
     });
   }
 
   void _showEditAdherentDialog(Adherent adherent) {
-    showModalBottomSheet(
+    ReusableBottomSheet.show(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) => AdherentFormScreen(adherent: adherent),
+      title: 'Modifier l\'Adhérent',
+      subtitle: 'Modifiez les informations de ${adherent.nomComplet}',
+      icon: Icons.edit_rounded,
+      iconColor: AppColors.primary,
+      iconBackgroundColor: AppColors.primary.withOpacity(0.1),
+      initialChildSize: 0.85,
+      minChildSize: 0.5,
+      maxChildSize: 0.95,
+      wrapWithScrollView: false,
+      content: AdherentFormScreen(adherent: adherent),
     ).then((_) {
       ref.read(adherentProvider.notifier).loadAdherents();
     });
@@ -900,11 +918,18 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
   }
 
   void _showAddCotisationDialog(Adherent adherent) {
-    showModalBottomSheet(
+    ReusableBottomSheet.show(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) => CotisationFormScreen(adherent: adherent),
+      title: 'Nouvelle Cotisation',
+      subtitle: 'Pour ${adherent.nomComplet}',
+      icon: Icons.add_card_rounded,
+      iconColor: AppColors.primary,
+      iconBackgroundColor: AppColors.primary.withOpacity(0.1),
+      initialChildSize: 0.85,
+      minChildSize: 0.5,
+      maxChildSize: 0.95,
+      wrapWithScrollView: false,
+      content: CotisationFormScreen(adherent: adherent),
     );
   }
 
@@ -3311,6 +3336,7 @@ class _AdherentFormScreenState extends ConsumerState<AdherentFormScreen>
   final _emailController = TextEditingController();
   final _adresseController = TextEditingController();
   final _contributionController = TextEditingController();
+  final _dateAdhesionController = TextEditingController();
   DateTime? _dateAdhesion;
   bool _isLoading = false;
   
@@ -3366,6 +3392,7 @@ class _AdherentFormScreenState extends ConsumerState<AdherentFormScreen>
       _dateAdhesion = DateTime.now();
       _contributionController.text = '12000';
     }
+    _dateAdhesionController.text = DateFormat('dd/MM/yyyy').format(_dateAdhesion!);
   }
 
   @override
@@ -3376,6 +3403,7 @@ class _AdherentFormScreenState extends ConsumerState<AdherentFormScreen>
     _emailController.dispose();
     _adresseController.dispose();
     _contributionController.dispose();
+    _dateAdhesionController.dispose();
     _animationController.dispose();
     super.dispose();
   }
@@ -3384,112 +3412,13 @@ class _AdherentFormScreenState extends ConsumerState<AdherentFormScreen>
   Widget build(BuildContext context) {
     final isDarkMode = _themeService.isDarkMode;
     
-    return Container(
-      width: double.infinity,
-      height: MediaQuery.of(context).size.height * 0.85,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: const BorderRadius.only(
-          topLeft: Radius.circular(20),
-          topRight: Radius.circular(20),
+    return Column(
+      children: [
+        Expanded(
+          child: _buildFormContent(isDarkMode),
         ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.1),
-            blurRadius: 10,
-            offset: const Offset(0, -2),
-          ),
-        ],
-      ),
-      child: AnimatedBuilder(
-        animation: _animationController,
-        builder: (context, child) {
-          return FadeTransition(
-            opacity: _fadeAnimation,
-            child: SlideTransition(
-              position: _slideAnimation,
-              child: Column(
-                children: [
-                  _buildDragHandle(),
-                  _buildHeader(isDarkMode),
-                  Expanded(
-                    child: _buildFormContent(isDarkMode),
-                  ),
-                  _buildActions(isDarkMode),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildDragHandle() {
-    return Container(
-      margin: const EdgeInsets.symmetric(vertical: 12),
-      width: 40,
-      height: 4,
-      decoration: BoxDecoration(
-        color: Colors.grey.shade300,
-        borderRadius: BorderRadius.circular(2),
-      ),
-    );
-  }
-
-  Widget _buildHeader(bool isDarkMode) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: const BorderRadius.only(
-          topLeft: Radius.circular(20),
-          topRight: Radius.circular(20),
-        ),
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: AppColors.primary.withOpacity(0.1),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(
-              widget.adherent == null ? Icons.person_add : Icons.edit,
-              color: AppColors.primary,
-              size: 24,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  widget.adherent == null ? 'Nouvel Adhérent' : 'Modifier l\'Adhérent',
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.black87,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  widget.adherent == null 
-                      ? 'Remplissez les informations pour ajouter un nouvel adhérent'
-                      : 'Modifiez les informations de l\'adhérent',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: Colors.grey.shade600,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+        _buildActions(isDarkMode),
+      ],
     );
   }
 
@@ -3500,35 +3429,32 @@ class _AdherentFormScreenState extends ConsumerState<AdherentFormScreen>
         key: _formKey,
         child: Column(
           children: [
-            _buildAnimatedField(
-              isDarkMode,
+            CustomTextInput(
               controller: _nomController,
               label: 'Nom',
+              hint: 'Entrez le nom',
               icon: Icons.person,
-              isRequired: true,
-              fieldKey: 'nom',
+              required: true,
               keyboardType: TextInputType.name,
               validator: (value) => value?.isEmpty == true ? 'Champ obligatoire' : null,
             ),
-            const SizedBox(height: 12),
-            _buildAnimatedField(
-              isDarkMode,
+            const SizedBox(height: 16),
+            CustomTextInput(
               controller: _prenomController,
               label: 'Prénom',
+              hint: 'Entrez le prénom',
               icon: Icons.person_outline,
-              isRequired: true,
-              fieldKey: 'prenom',
+              required: true,
               keyboardType: TextInputType.name,
               validator: (value) => value?.isEmpty == true ? 'Champ obligatoire' : null,
             ),
-            const SizedBox(height: 12),
-            _buildAnimatedField(
-              isDarkMode,
+            const SizedBox(height: 16),
+            CustomTextInput(
               controller: _telephoneController,
               label: 'Téléphone',
+              hint: 'Entrez le numéro',
               icon: Icons.phone,
-              isRequired: true,
-              fieldKey: 'telephone',
+              required: true,
               keyboardType: TextInputType.phone,
               validator: (value) {
                 if (value?.isEmpty == true) return 'Champ obligatoire';
@@ -3536,14 +3462,13 @@ class _AdherentFormScreenState extends ConsumerState<AdherentFormScreen>
                 return null;
               },
             ),
-            const SizedBox(height: 12),
-            _buildAnimatedField(
-              isDarkMode,
+            const SizedBox(height: 16),
+            CustomTextInput(
               controller: _emailController,
               label: 'Email',
+              hint: 'Entrez l\'email',
               icon: Icons.email,
-              isRequired: false,
-              fieldKey: 'email',
+              required: false,
               keyboardType: TextInputType.emailAddress,
               validator: (value) {
                 if (value != null && value.isNotEmpty) {
@@ -3553,24 +3478,22 @@ class _AdherentFormScreenState extends ConsumerState<AdherentFormScreen>
                 return null;
               },
             ),
-            const SizedBox(height: 12),
-            _buildAnimatedField(
-              isDarkMode,
+            const SizedBox(height: 16),
+            CustomTextInput(
               controller: _adresseController,
               label: 'Adresse',
+              hint: 'Entrez l\'adresse',
               icon: Icons.location_on,
-              isRequired: false,
-              fieldKey: 'adresse',
+              required: false,
               maxLines: 2,
             ),
-            const SizedBox(height: 12),
-            _buildAnimatedField(
-              isDarkMode,
+            const SizedBox(height: 16),
+            CustomTextInput(
               controller: _contributionController,
               label: 'Contribution annuelle (FCFA)',
+              hint: 'Entrez le montant',
               icon: Icons.money,
-              isRequired: true,
-              fieldKey: 'contribution',
+              required: true,
               keyboardType: TextInputType.number,
               validator: (value) {
                 if (value?.isEmpty == true) return 'Champ obligatoire';
@@ -3580,178 +3503,23 @@ class _AdherentFormScreenState extends ConsumerState<AdherentFormScreen>
                 return null;
               },
             ),
-            const SizedBox(height: 12),
-            _buildDateField(isDarkMode),
+            const SizedBox(height: 16),
+            CustomDateInput(
+              controller: _dateAdhesionController,
+              label: 'Date d\'adhésion',
+              hint: 'Sélectionnez une date',
+              icon: Icons.calendar_today,
+              required: true,
+              readOnly: true,
+              onTap: _selectDate,
+            ),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildAnimatedField(
-    bool isDarkMode, {
-    required TextEditingController controller,
-    required String label,
-    required IconData icon,
-    required bool isRequired,
-    required String fieldKey,
-    TextInputType? keyboardType,
-    int maxLines = 1,
-    String? Function(String?)? validator,
-  }) {
-    final isFocused = _fieldFocused[fieldKey] ?? false;
-    
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 200),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: isFocused 
-              ? AppColors.primary 
-              : Colors.grey.shade300,
-          width: isFocused ? 2 : 1,
-        ),
-        boxShadow: isFocused
-            ? [
-                BoxShadow(
-                  color: AppColors.primary.withOpacity(0.2),
-                  blurRadius: 6,
-                  offset: const Offset(0, 2),
-                ),
-              ]
-            : [
-                BoxShadow(
-                  color: Colors.grey.shade200,
-                  blurRadius: 2,
-                  offset: const Offset(0, 1),
-                ),
-              ],
-      ),
-      child: TextFormField(
-        controller: controller,
-        keyboardType: keyboardType,
-        maxLines: maxLines,
-        validator: validator,
-        style: const TextStyle(
-          fontSize: 14,
-          color: Colors.black87,
-        ),
-        decoration: InputDecoration(
-          labelText: '$label${isRequired ? ' *' : ''}',
-          labelStyle: TextStyle(
-            color: isFocused 
-                ? AppColors.primary 
-                : Colors.grey.shade600,
-            fontSize: 12,
-          ),
-          prefixIcon: Container(
-            margin: const EdgeInsets.all(8),
-            padding: const EdgeInsets.all(6),
-            decoration: BoxDecoration(
-              color: isFocused 
-                  ? AppColors.primary.withOpacity(0.1)
-                  : Colors.grey.shade100,
-              borderRadius: BorderRadius.circular(6),
-            ),
-            child: Icon(
-              icon,
-              size: 18,
-              color: isFocused 
-                  ? AppColors.primary 
-                  : Colors.grey.shade600,
-            ),
-          ),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide.none,
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide.none,
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide.none,
-          ),
-          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-        ),
-        onTap: () => setState(() => _fieldFocused[fieldKey] = true),
-        onTapOutside: (_) => setState(() => _fieldFocused[fieldKey] = false),
-        onEditingComplete: () => setState(() => _fieldFocused[fieldKey] = false),
-      ),
-    );
-  }
 
-  Widget _buildDateField(bool isDarkMode) {
-    return GestureDetector(
-      onTap: _selectDate,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: Colors.grey.shade300,
-            width: 1,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.grey.shade200,
-              blurRadius: 2,
-              offset: const Offset(0, 1),
-            ),
-          ],
-        ),
-        padding: const EdgeInsets.all(12),
-        child: Row(
-          children: [
-            Container(
-              margin: const EdgeInsets.only(right: 8),
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                color: AppColors.info.withOpacity(0.1),
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: Icon(
-                Icons.calendar_today,
-                size: 18,
-                color: AppColors.info,
-              ),
-            ),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Date d\'adhésion *',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: Colors.grey.shade600,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    DateFormat('dd MMMM yyyy').format(_dateAdhesion!),
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
-                      color: Colors.black87,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Icon(
-              Icons.arrow_drop_down,
-              color: Colors.grey.shade600,
-              size: 20,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 
   Widget _buildActions(bool isDarkMode) {
     return Container(
@@ -3768,64 +3536,22 @@ class _AdherentFormScreenState extends ConsumerState<AdherentFormScreen>
       child: Row(
         children: [
           Expanded(
-            child: TextButton(
+            child: CustomButton(
+              text: AppStrings.annuler,
               onPressed: () => Navigator.pop(context),
-              style: TextButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  side: BorderSide(
-                    color: Colors.grey.shade300,
-                  ),
-                ),
-              ),
-              child: Text(
-                AppStrings.annuler,
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                  color: Colors.grey.shade700,
-                ),
-              ),
+              color: Colors.grey.shade300,
+              isLight: true,
+              borderColor: Colors.grey.shade300,
             ),
           ),
           const SizedBox(width: 12),
           Expanded(
             flex: 2,
-            child: ElevatedButton(
-              onPressed: _isLoading ? null : _saveAdherent,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                elevation: 0,
-              ),
-              child: _isLoading
-                  ? Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        const Text('Enregistrement...', style: TextStyle(fontSize: 14)),
-                      ],
-                    )
-                  : const Text(
-                      'Enregistrer',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
+            child: CustomButton(
+              text: 'Enregistrer',
+              onPressed: _saveAdherent,
+              color: AppColors.primary,
+              isLoading: _isLoading,
             ),
           ),
         ],
@@ -3906,6 +3632,7 @@ class _AdherentFormScreenState extends ConsumerState<AdherentFormScreen>
     if (picked != null && picked != _dateAdhesion) {
       setState(() {
         _dateAdhesion = picked;
+        _dateAdhesionController.text = DateFormat('dd/MM/yyyy').format(picked);
       });
     }
   }

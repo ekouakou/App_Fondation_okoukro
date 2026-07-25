@@ -797,9 +797,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
       shrinkWrap: true,
       physics: NeverScrollableScrollPhysics(),
       crossAxisCount: 2,
-      mainAxisSpacing: 12,
-      crossAxisSpacing: 12,
-      childAspectRatio: 1.6,
+      mainAxisSpacing: 10,
+      crossAxisSpacing: 10,
+      childAspectRatio: 1.35,
       children: [
         Card(
           elevation: 2,
@@ -809,25 +809,29 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
             side: BorderSide(color: Colors.blue[200]!, width: 1),
           ),
           child: Padding(
-            padding: EdgeInsets.all(12),
+            padding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
-                  padding: EdgeInsets.all(8),
+                  padding: EdgeInsets.all(6),
                   decoration: BoxDecoration(
                     color: Colors.blue[100],
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Icon(Icons.people, size: 16, color: Colors.blue[700]),
                 ),
-                SizedBox(height: 4),
-                Text(
-                  '$nombreAdherents',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.blue[900],
+                SizedBox(height: 2),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    '$nombreAdherents',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.blue[900],
+                    ),
                   ),
                 ),
                 SizedBox(height: 2),
@@ -838,6 +842,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                     fontWeight: FontWeight.w500,
                   ),
                   textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ],
             ),
@@ -851,12 +857,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
             side: BorderSide(color: Colors.green[200]!, width: 1),
           ),
           child: Padding(
-            padding: EdgeInsets.all(12),
+            padding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
-                  padding: EdgeInsets.all(8),
+                  padding: EdgeInsets.all(6),
                   decoration: BoxDecoration(
                     color: Colors.green[100],
                     borderRadius: BorderRadius.circular(8),
@@ -864,16 +871,19 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                   child: Icon(Icons.account_balance, size: 16, color: Colors.green[700]),
                 ),
                 SizedBox(height: 2),
-                Text(
-                  '${NumberFormat.currency(locale: 'fr_FR', symbol: '').format(totalCotisations)}',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.green[900],
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    '${NumberFormat.currency(locale: 'fr_FR', symbol: '').format(totalCotisations)}',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.green[900],
+                    ),
+                    textAlign: TextAlign.center,
                   ),
-                  textAlign: TextAlign.center,
                 ),
-                SizedBox(height: 4),
+                SizedBox(height: 2),
                 Text(
                   'Cotisations Annuelles',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
@@ -881,6 +891,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                     fontWeight: FontWeight.w500,
                   ),
                   textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ],
             ),
@@ -894,12 +906,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
             side: BorderSide(color: Colors.orange[200]!, width: 1),
           ),
           child: Padding(
-            padding: EdgeInsets.all(12),
+            padding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
-                  padding: EdgeInsets.all(8),
+                  padding: EdgeInsets.all(6),
                   decoration: BoxDecoration(
                     color: Colors.orange[100],
                     borderRadius: BorderRadius.circular(8),
@@ -907,16 +920,19 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                   child: Icon(Icons.payments, size: 16, color: Colors.orange[700]),
                 ),
                 SizedBox(height: 2),
-                Text(
-                  '${NumberFormat.currency(locale: 'fr_FR', symbol: 'FCFA').format(totalPayements)}',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.orange[900],
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    '${NumberFormat.currency(locale: 'fr_FR', symbol: 'FCFA').format(totalPayements)}',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.orange[900],
+                    ),
+                    textAlign: TextAlign.center,
                   ),
-                  textAlign: TextAlign.center,
                 ),
-                SizedBox(height: 4),
+                SizedBox(height: 2),
                 Text(
                   'Montant Collecté',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
@@ -924,6 +940,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                     fontWeight: FontWeight.w500,
                   ),
                   textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ],
             ),
@@ -937,28 +955,32 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
             side: BorderSide(color: Colors.purple[200]!, width: 1),
           ),
           child: Padding(
-            padding: EdgeInsets.all(12),
+            padding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
-                  padding: EdgeInsets.all(8),
+                  padding: EdgeInsets.all(6),
                   decoration: BoxDecoration(
                     color: Colors.purple[100],
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: Icon(Icons.trending_up, size: 18, color: Colors.purple[700]),
+                  child: Icon(Icons.trending_up, size: 16, color: Colors.purple[700]),
                 ),
                 SizedBox(height: 2),
-                Text(
-                  '${tauxRecouvrement.toStringAsFixed(1)}%',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.purple[900],
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    '${tauxRecouvrement.toStringAsFixed(1)}%',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.purple[900],
+                    ),
                   ),
                 ),
-                SizedBox(height: 4),
+                SizedBox(height: 2),
                 Text(
                   'Taux Recouvrement',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
@@ -966,6 +988,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                     fontWeight: FontWeight.w500,
                   ),
                   textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ],
             ),
