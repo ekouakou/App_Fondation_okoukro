@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../config/app_dimensions.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/cotisation_provider.dart';
 import '../providers/adherent_provider.dart';
@@ -21,16 +22,24 @@ class CotisationsScreen extends ConsumerStatefulWidget {
   ConsumerState<CotisationsScreen> createState() => _CotisationsScreenState();
 }
 
-class _CotisationsScreenState extends ConsumerState<CotisationsScreen> {
+class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with SingleTickerProviderStateMixin {
   int anneeSelectionnee = DateTime.now().year;
   String _searchQuery = '';
   final TextEditingController _searchController = TextEditingController();
   String? _expandedCardKey;
   final ThemeService _themeService = ThemeService();
+  late TabController _tabController;
+
+  @override
+  void initState() {
+    super.initState();
+    _tabController = TabController(length: 3, vsync: this);
+  }
 
   @override
   void dispose() {
     _searchController.dispose();
+    _tabController.dispose();
     super.dispose();
   }
 
@@ -44,6 +53,7 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> {
         children: [
           _buildHeader(),
           _buildSearchBar(),
+          _buildCustomTabBar(),
           Expanded(
             child: cotisationsAsync.when(
               loading: () => LoadingWidget(),
@@ -71,32 +81,34 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> {
           ),
         ],
       ),
-      floatingActionButton: Column(
-        mainAxisAlignment: MainAxisAlignment.end,
-        children: [
-          FloatingActionButton(
-            heroTag: "btn1",
-            onPressed: _showAddCotisationDialog,
-            child: Icon(Icons.person_add),
-            elevation: 0,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            tooltip: 'Ajouter une cotisation individuelle',
-            backgroundColor: Colors.blue.shade600,
-            foregroundColor: Colors.white,
-          ),
-          SizedBox(height: 16),
-          FloatingActionButton(
-            heroTag: "btn2",
-            onPressed: _showAddGlobalCotisationDialog,
-            child: Icon(Icons.group_add),
-            elevation: 0,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            tooltip: 'Ajouter des cotisations globales',
-            backgroundColor: Colors.green.shade600,
-            foregroundColor: Colors.white,
-          ),
-        ],
-      ),
+      floatingActionButton: (AppConstants.isAdmin && cotisationsAsync.value != null && !cotisationsAsync.value!.any((c) => c.annee == anneeSelectionnee))
+          ? Column(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                FloatingActionButton(
+                  heroTag: "btn1",
+                  onPressed: _showAddCotisationDialog,
+                  child: Icon(Icons.person_add),
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  tooltip: 'Ajouter une cotisation individuelle',
+                  backgroundColor: Colors.blue.shade600,
+                  foregroundColor: Colors.white,
+                ),
+                SizedBox(height: 16),
+                FloatingActionButton(
+                  heroTag: "btn2",
+                  onPressed: _showAddGlobalCotisationDialog,
+                  child: Icon(Icons.group_add),
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  tooltip: 'Ajouter des cotisations globales',
+                  backgroundColor: Colors.green.shade600,
+                  foregroundColor: Colors.white,
+                ),
+              ],
+            )
+          : null,
     );
   }
 
@@ -140,13 +152,7 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> {
                     color: AppColors.getBorderColor(_themeService.isDarkMode),
                     width: 1,
                   ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(0.05),
-                      blurRadius: 4,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
+                  boxShadow: AppDimensions.getBottomSheetShadow(context),
                 ),
                 child: IconButton(
                   icon: Icon(Icons.arrow_back_ios, size: 16, color: AppColors.getTextColor(_themeService.isDarkMode)),
@@ -166,13 +172,7 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> {
                     color: AppColors.getBorderColor(_themeService.isDarkMode),
                     width: 1,
                   ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(0.05),
-                      blurRadius: 4,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
+                  boxShadow: AppDimensions.getBottomSheetShadow(context),
                 ),
                 child: IconButton(
                   icon: Icon(Icons.arrow_forward_ios, size: 16, color: AppColors.getTextColor(_themeService.isDarkMode)),
@@ -211,55 +211,143 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> {
     );
   }
 
+  Widget _buildCustomTabBar() {
+    return AnimatedBuilder(
+      animation: _tabController,
+      builder: (context, child) {
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: Row(
+            children: [
+              _buildTabChip(
+                index: 0,
+                icon: Icons.check_circle_outline,
+                label: 'Soldés',
+              ),
+              const SizedBox(width: 8),
+              _buildTabChip(
+                index: 1,
+                icon: Icons.hourglass_empty,
+                label: 'Partiels',
+              ),
+              const SizedBox(width: 8),
+              _buildTabChip(
+                index: 2,
+                icon: Icons.cancel_outlined,
+                label: 'Non débutés',
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildTabChip({required int index, required IconData icon, required String label}) {
+    final isSelected = _tabController.index == index;
+    final isDark = _themeService.isDarkMode;
+    
+    return GestureDetector(
+      onTap: () {
+        _tabController.animateTo(index);
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        decoration: BoxDecoration(
+          color: isSelected 
+              ? AppColors.primary 
+              : AppColors.getSurfaceColor(isDark),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: isSelected 
+                ? AppColors.primary 
+                : AppColors.getBorderColor(isDark),
+            width: 1,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: 16,
+              color: isSelected 
+                  ? Colors.white 
+                  : AppColors.getTextColor(isDark, type: TextType.secondary),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                color: isSelected 
+                    ? Colors.white 
+                    : AppColors.getTextColor(isDark, type: TextType.secondary),
+                fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildCotisationsList(List<Cotisation> cotisations, List<Adherent> adherents) {
     // Filtrer par année
     List<Cotisation> cotisationsAnnee = cotisations
         .where((c) => c.annee == anneeSelectionnee)
         .toList();
 
+    // Optimisation: Map pour une recherche O(1) au lieu de O(N) dans chaque itération
+    final adherentMap = {for (var a in adherents) a.id: a};
+    final defaultAdherent = Adherent(nom: 'Inconnu', prenom: '', telephone: '');
+
     // Filtrer par recherche
     if (_searchQuery.isNotEmpty) {
       final lowerQuery = _searchQuery.toLowerCase();
       cotisationsAnnee = cotisationsAnnee.where((cotisation) {
-        final adherent = adherents.firstWhere(
-              (a) => a.id == cotisation.adherentId,
-          orElse: () => Adherent(nom: '', prenom: '', telephone: ''),
-        );
+        final adherent = adherentMap[cotisation.adherentId] ?? defaultAdherent;
         return adherent.nom.toLowerCase().contains(lowerQuery) ||
             adherent.prenom.toLowerCase().contains(lowerQuery) ||
-            cotisation.montantAnnuel.toString().contains(_searchQuery);
+            cotisation.montantAnnuel.toString().contains(lowerQuery);
       }).toList();
     }
 
-    if (cotisationsAnnee.isEmpty) {
-      return EmptyStateWidget(
-        icon: Icons.money_off,
-        title: 'Aucune cotisation',
-        subtitle: _searchQuery.isEmpty
-            ? 'Aucune cotisation pour $anneeSelectionnee'
-            : 'Aucun résultat pour cette recherche',
-        action: FloatingActionButton(
-          onPressed: _showAddCotisationDialog,
-          elevation: 0,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          child: Icon(Icons.add),
+    final listSoldees = cotisationsAnnee.where((c) => c.estSoldee).toList();
+    final listPartielles = cotisationsAnnee.where((c) => !c.estSoldee && c.montantPaye > 0).toList();
+    final listNonDebutees = cotisationsAnnee.where((c) => c.montantPaye == 0).toList();
+
+    Widget buildList(List<Cotisation> list, String emptyTitle) {
+      if (list.isEmpty) {
+        return EmptyStateWidget(
+          icon: Icons.money_off,
+          title: 'Aucune cotisation',
+          subtitle: _searchQuery.isEmpty
+              ? emptyTitle
+              : 'Aucun résultat pour cette recherche',
+        );
+      }
+      return RefreshIndicator(
+        onRefresh: () => ref.read(cotisationProvider.notifier).loadCotisations(),
+        child: ListView.builder(
+          itemCount: list.length,
+          itemBuilder: (context, index) {
+            final cotisation = list[index];
+            final adherent = adherentMap[cotisation.adherentId] ?? defaultAdherent;
+            return _buildCotisationCard(cotisation, adherent);
+          },
         ),
       );
     }
 
-    return RefreshIndicator(
-      onRefresh: () => ref.read(cotisationProvider.notifier).loadCotisations(),
-      child: ListView.builder(
-        itemCount: cotisationsAnnee.length,
-        itemBuilder: (context, index) {
-          final cotisation = cotisationsAnnee[index];
-          final adherent = adherents.firstWhere(
-                (a) => a.id == cotisation.adherentId,
-            orElse: () => Adherent(nom: 'Inconnu', prenom: '', telephone: ''),
-          );
-          return _buildCotisationCard(cotisation, adherent);
-        },
-      ),
+    return TabBarView(
+      controller: _tabController,
+      children: [
+        buildList(listSoldees, 'Aucune cotisation soldée pour $anneeSelectionnee'),
+        buildList(listPartielles, 'Aucune cotisation partiellement soldée'),
+        buildList(listNonDebutees, 'Aucune cotisation non débutée'),
+      ],
     );
   }
 
@@ -271,40 +359,21 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> {
       duration: Duration(milliseconds: 300),
       margin: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Colors.white,
-            cotisation.estSoldee 
-                ? Colors.green.withOpacity(0.02)
-                : cotisation.montantPaye > 0 
-                    ? Colors.orange.withOpacity(0.02)
-                    : Colors.red.withOpacity(0.02),
-          ],
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.08),
-            blurRadius: isExpanded ? 12 : 6,
-            offset: Offset(0, isExpanded ? 6 : 3),
-          ),
-        ],
+        borderRadius: BorderRadius.circular(24),
+        color: AppColors.getSurfaceColor(_themeService.isDarkMode),
+        boxShadow: AppDimensions.getBottomSheetShadow(context),
         border: Border.all(
           color: cotisation.estSoldee 
-              ? Colors.green.withOpacity(0.2)
+              ? Colors.green.withOpacity(0.1)
               : cotisation.montantPaye > 0 
-                  ? Colors.orange.withOpacity(0.2)
-                  : Colors.red.withOpacity(0.2),
+                  ? Colors.orange.withOpacity(0.1)
+                  : Colors.red.withOpacity(0.1),
           width: 1,
         ),
       ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: () => _toggleCardExpansion(cardKey),
+      child: GestureDetector(
+        onTap: () => _toggleCardExpansion(cardKey),
+        behavior: HitTestBehavior.opaque,
           child: Padding(
             padding: EdgeInsets.all(isExpanded ? 16 : 12),
             child: Column(
@@ -312,18 +381,19 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> {
                 _buildCardHeader(cotisation, adherent, isExpanded),
                 SizedBox(height: isExpanded ? 12 : 8),
                 _buildCardProgress(cotisation, isExpanded),
-                if (isExpanded) ...[
-                  SizedBox(height: 16),
-                  _buildCardActions(cotisation, adherent),
-                ] else ...[
-                  SizedBox(height: 6),
-                  _buildCompactActions(cotisation, adherent),
+                if (AppConstants.isAdmin) ...[
+                  if (isExpanded) ...[
+                    SizedBox(height: 16),
+                    _buildCardActions(cotisation, adherent),
+                  ] else ...[
+                    SizedBox(height: 6),
+                    _buildCompactActions(cotisation, adherent),
+                  ],
                 ],
               ],
             ),
           ),
         ),
-      ),
     );
   }
 
@@ -653,21 +723,22 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> {
   Widget _buildCardActions(Cotisation cotisation, Adherent adherent) {
     return Row(
       children: [
-        Expanded(
-          child: OutlinedButton.icon(
-            onPressed: () => _showEditCotisationDialog(cotisation, adherent),
-            icon: Icon(Icons.edit, size: 14),
-            label: Text('Modifier'),
-            style: OutlinedButton.styleFrom(
-              padding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-              side: BorderSide(color: AppColors.primary),
-              foregroundColor: AppColors.primary,
-              minimumSize: Size(0, 32),
-              textStyle: TextStyle(fontSize: 12),
+        if (!cotisation.estSoldee)
+          Expanded(
+            child: OutlinedButton.icon(
+              onPressed: () => _showEditCotisationDialog(cotisation, adherent),
+              icon: Icon(Icons.edit, size: 14),
+              label: Text('Modifier'),
+              style: OutlinedButton.styleFrom(
+                padding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                side: BorderSide(color: AppColors.primary),
+                foregroundColor: AppColors.primary,
+                minimumSize: Size(0, 32),
+                textStyle: TextStyle(fontSize: 12),
+              ),
             ),
           ),
-        ),
-        SizedBox(width: 6),
+        if (!cotisation.estSoldee) SizedBox(width: 6),
         if (!cotisation.estSoldee)
           Expanded(
             child: ElevatedButton.icon(
@@ -683,21 +754,22 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> {
               ),
             ),
           ),
-        if (!cotisation.estSoldee) SizedBox(width: 6),
-        Expanded(
-          child: OutlinedButton.icon(
-            onPressed: () => _showDeleteConfirmation(cotisation, adherent),
-            icon: Icon(Icons.delete, size: 14),
-            label: Text('Supprimer'),
-            style: OutlinedButton.styleFrom(
-              padding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-              side: BorderSide(color: Colors.red),
-              foregroundColor: Colors.red,
-              minimumSize: Size(0, 32),
-              textStyle: TextStyle(fontSize: 12),
+        if (cotisation.montantPaye == 0) SizedBox(width: 6),
+        if (cotisation.montantPaye == 0)
+          Expanded(
+            child: OutlinedButton.icon(
+              onPressed: () => _showDeleteConfirmation(cotisation, adherent),
+              icon: Icon(Icons.delete, size: 14),
+              label: Text('Supprimer'),
+              style: OutlinedButton.styleFrom(
+                padding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                side: BorderSide(color: Colors.red),
+                foregroundColor: Colors.red,
+                minimumSize: Size(0, 32),
+                textStyle: TextStyle(fontSize: 12),
+              ),
             ),
           ),
-        ),
       ],
     );
   }

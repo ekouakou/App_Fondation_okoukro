@@ -296,11 +296,9 @@ class _RapportsScreenState extends ConsumerState<RapportsScreen> {
   }
 
   Widget _buildRapportCard(Rapport rapport, List<Adherent> adherents) {
+    final adherentMap = {for (var a in adherents) a.id: a};
     final adherent = rapport.adherentId != null
-        ? adherents.firstWhere(
-              (a) => a.id == rapport.adherentId,
-          orElse: () => Adherent(nom: 'Inconnu', prenom: '', telephone: ''),
-        )
+        ? adherentMap[rapport.adherentId] ?? Adherent(nom: 'Inconnu', prenom: '', telephone: '')
         : null;
 
     return Card(
@@ -793,6 +791,9 @@ class _RapportsScreenState extends ConsumerState<RapportsScreen> {
     final totalRestant = cotisationsAnnee.fold<double>(0, (sum, c) => sum + c.resteAPayer);
     final cotisationsSoldees = cotisationsAnnee.where((c) => c.estSoldee).length;
     final tauxRecouvrement = totalAttendu > 0 ? (totalCotisations / totalAttendu * 100) : 0.0;
+    
+    // Optimisation O(1)
+    final adherentMap = {for (var a in adherents) a.id: a};
 
     return SingleChildScrollView(
       padding: EdgeInsets.all(16),
@@ -899,10 +900,7 @@ class _RapportsScreenState extends ConsumerState<RapportsScreen> {
             itemCount: cotisationsAnnee.length,
             itemBuilder: (context, index) {
               final cotisation = cotisationsAnnee[index];
-              final adherent = adherents.firstWhere(
-                (a) => a.id == cotisation.adherentId,
-                orElse: () => Adherent(nom: 'Inconnu', prenom: '', telephone: ''),
-              );
+              final adherent = adherentMap[cotisation.adherentId] ?? Adherent(nom: 'Inconnu', prenom: '', telephone: '');
               
               return Card(
                 margin: EdgeInsets.only(bottom: 8),

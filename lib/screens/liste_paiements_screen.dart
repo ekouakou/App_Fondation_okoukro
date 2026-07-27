@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../config/app_dimensions.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../providers/paiement_provider.dart';
@@ -92,13 +93,7 @@ class _ListePaiementsScreenState extends ConsumerState<ListePaiementsScreen> {
       decoration: BoxDecoration(
         color: AppColors.getSurfaceColor(isDark),
         borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.shadowLight,
-            blurRadius: 10,
-            offset: Offset(0, 4),
-          ),
-        ],
+        boxShadow: AppDimensions.getBottomSheetShadow(context),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -310,13 +305,7 @@ class _ListePaiementsScreenState extends ConsumerState<ListePaiementsScreen> {
       decoration: BoxDecoration(
         gradient: AppColors.primaryGradient,
         borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.primary.withOpacity(0.3),
-            blurRadius: 12,
-            offset: Offset(0, 4),
-          ),
-        ],
+        boxShadow: AppDimensions.getBottomSheetShadow(context),
       ),
       child: Row(
         children: [
@@ -391,13 +380,7 @@ class _ListePaiementsScreenState extends ConsumerState<ListePaiementsScreen> {
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(16),
-              boxShadow: [
-                BoxShadow(
-                  color: AppColors.shadowLight,
-                  blurRadius: 10,
-                  offset: Offset(0, 4),
-                ),
-              ],
+              boxShadow: AppDimensions.getBottomSheetShadow(context),
             ),
             child: Column(
               children: [
@@ -431,13 +414,7 @@ class _ListePaiementsScreenState extends ConsumerState<ListePaiementsScreen> {
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(16),
-            boxShadow: [
-              BoxShadow(
-                color: AppColors.shadowLight,
-                blurRadius: 10,
-                offset: Offset(0, 4),
-              ),
-            ],
+            boxShadow: AppDimensions.getBottomSheetShadow(context),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -500,6 +477,15 @@ class _ListePaiementsScreenState extends ConsumerState<ListePaiementsScreen> {
       return _buildEmptyState();
     }
 
+    // Optimisation O(1)
+    final adherentMap = {for (var a in _adherents) a.id: a};
+    final defaultAdherent = Adherent(
+      nom: 'Adhérent', 
+      prenom: 'inconnu', 
+      telephone: '', 
+      montantAnnuelContribution: 0
+    );
+
     return RefreshIndicator(
       onRefresh: _loadData,
       color: AppColors.primary,
@@ -508,15 +494,7 @@ class _ListePaiementsScreenState extends ConsumerState<ListePaiementsScreen> {
         itemCount: filteredPaiements.length,
         itemBuilder: (context, index) {
           final paiement = filteredPaiements[index];
-          final adherent = _adherents.firstWhere(
-            (a) => a.id == paiement.adherentId,
-            orElse: () => Adherent(
-              nom: 'Adhérent', 
-              prenom: 'inconnu (${paiement.adherentId})', 
-              telephone: '', 
-              montantAnnuelContribution: 0
-            ),
-          );
+          final adherent = adherentMap[paiement.adherentId] ?? defaultAdherent;
           return _buildPaiementCard(paiement, adherent);
         },
       ),
@@ -532,13 +510,7 @@ class _ListePaiementsScreenState extends ConsumerState<ListePaiementsScreen> {
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(16),
-            boxShadow: [
-              BoxShadow(
-                color: AppColors.shadowLight,
-                blurRadius: 10,
-                offset: Offset(0, 4),
-              ),
-            ],
+            boxShadow: AppDimensions.getBottomSheetShadow(context),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -601,13 +573,7 @@ class _ListePaiementsScreenState extends ConsumerState<ListePaiementsScreen> {
       decoration: BoxDecoration(
         color: AppColors.getSurfaceColor(isDark),
         borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.shadowLight,
-            blurRadius: 8,
-            offset: Offset(0, 2),
-          ),
-        ],
+        boxShadow: AppDimensions.getBottomSheetShadow(context),
         border: Border.all(
           color: AppColors.getBorderColor(isDark),
           width: 1,
@@ -690,13 +656,7 @@ class _ListePaiementsScreenState extends ConsumerState<ListePaiementsScreen> {
                           decoration: BoxDecoration(
                             gradient: AppColors.successGradient,
                             borderRadius: BorderRadius.circular(12),
-                            boxShadow: [
-                              BoxShadow(
-                                color: AppColors.success.withOpacity(0.3),
-                                blurRadius: 6,
-                                offset: Offset(0, 2),
-                              ),
-                            ],
+                            boxShadow: AppDimensions.getBottomSheetShadow(context),
                           ),
                           child: Text(
                             paiement.montantFormate,

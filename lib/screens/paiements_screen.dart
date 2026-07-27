@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../config/app_dimensions.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/adherent_provider.dart';
 import '../providers/cotisation_provider.dart';
@@ -165,13 +166,7 @@ class _PaiementsWizardScreenState extends ConsumerState<PaiementsWizardScreen> w
       decoration: BoxDecoration(
         gradient: AppColors.primaryGradient,
         borderRadius: BorderRadius.circular(12),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.primary.withOpacity(0.2),
-            blurRadius: 8,
-            offset: Offset(0, 2),
-          ),
-        ],
+        boxShadow: AppDimensions.getBottomSheetShadow(context),
       ),
       child: Row(
         children: [
@@ -379,13 +374,7 @@ class _PaiementsWizardScreenState extends ConsumerState<PaiementsWizardScreen> w
                           : isSelected 
                             ? AppColors.primarySurface 
                             : Colors.white,
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withOpacity(0.05),
-                            blurRadius: 4,
-                            offset: Offset(0, 2),
-                          ),
-                        ],
+                        boxShadow: AppDimensions.getBottomSheetShadow(context),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -670,13 +659,7 @@ class _PaiementsWizardScreenState extends ConsumerState<PaiementsWizardScreen> w
         color: AppColors.whiteCard,
         borderRadius: BorderRadius.circular(8),
         border: Border.all(color: AppColors.borderLight),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.shadowLight,
-            blurRadius: 4,
-            offset: Offset(0, 1),
-          ),
-        ],
+        boxShadow: AppDimensions.getBottomSheetShadow(context),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -754,13 +737,7 @@ class _PaiementsWizardScreenState extends ConsumerState<PaiementsWizardScreen> w
       padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
         color: Colors.white,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.1),
-            blurRadius: 4,
-            offset: Offset(0, -2),
-          ),
-        ],
+        boxShadow: AppDimensions.getBottomSheetShadow(context),
       ),
       child: Row(
         children: [

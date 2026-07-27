@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../config/app_dimensions.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../models/adherent.dart';
@@ -167,13 +168,7 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
       floatingActionButton: _tabController.index != 2 ? Container(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(16),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.primary.withOpacity(0.3),
-              blurRadius: 12,
-              offset: const Offset(0, 4),
-            ),
-          ],
+          boxShadow: AppDimensions.getBottomSheetShadow(context),
         ),
         child: FloatingActionButton.extended(
           onPressed: _showAddAdherentDialog,
@@ -547,21 +542,7 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
       decoration: BoxDecoration(
         color: AppColors.getSurfaceColor(isDarkMode),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: isActive 
-              ? AppColors.primary.withOpacity(0.15)
-              : AppColors.getBorderColor(isDarkMode),
-          width: 1,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: isDarkMode 
-                ? Colors.black.withOpacity(0.08)
-                : Colors.black.withOpacity(0.03),
-            blurRadius: 4,
-            offset: const Offset(0, 1),
-          ),
-        ],
+        boxShadow: AppDimensions.getBottomSheetShadow(context),
       ),
       child: Material(
         color: Colors.transparent,
@@ -1929,15 +1910,7 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
             color: AppColors.getBorderColor(isDarkMode),
             width: 0.5,
           ),
-          boxShadow: [
-            BoxShadow(
-              color: isDarkMode 
-                  ? Colors.black.withOpacity(0.03)
-                  : Colors.black.withOpacity(0.04),
-              blurRadius: 2,
-              offset: const Offset(0, 1),
-            ),
-          ],
+          boxShadow: AppDimensions.getBottomSheetShadow(context),
         ),
         child: Material(
           color: Colors.transparent,
@@ -2263,15 +2236,7 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
           color: AppColors.getBorderColor(isDarkMode),
           width: 0.5,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: isDarkMode 
-                ? Colors.black.withOpacity(0.03)
-                : Colors.black.withOpacity(0.04),
-            blurRadius: 2,
-            offset: const Offset(0, 1),
-          ),
-        ],
+        boxShadow: AppDimensions.getBottomSheetShadow(context),
       ),
       child: Material(
         color: Colors.transparent,
@@ -2424,15 +2389,7 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
         border: Border.all(
           color: AppColors.getBorderColor(isDarkMode),
         ),
-        boxShadow: [
-          BoxShadow(
-            color: isDarkMode 
-                ? AppColors.black.withOpacity(0.02)
-                : AppColors.black.withOpacity(0.08),
-            blurRadius: 2,
-            offset: const Offset(0, 1),
-          ),
-        ],
+        boxShadow: AppDimensions.getBottomSheetShadow(context),
       ),
       child: Row(
         children: [
@@ -2586,13 +2543,7 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
                       color: color.withOpacity(0.2),
                       width: 1,
                     ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: color.withOpacity(0.05),
-                        blurRadius: 8,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
+                    boxShadow: AppDimensions.getBottomSheetShadow(context),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -2735,13 +2686,7 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
       decoration: BoxDecoration(
         gradient: AppColors.primaryGradient,
         borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.primary.withOpacity(0.3),
-            blurRadius: 20,
-            offset: const Offset(0, 10),
-          ),
-        ],
+        boxShadow: AppDimensions.getBottomSheetShadow(context),
       ),
       child: Column(
         children: [
@@ -2753,13 +2698,7 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   border: Border.all(color: AppColors.white, width: 3),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppColors.black.withOpacity(0.2),
-                      blurRadius: 10,
-                      offset: const Offset(0, 5),
-                    ),
-                  ],
+                  boxShadow: AppDimensions.getBottomSheetShadow(context),
                 ),
                 child: CircleAvatar(
                   backgroundColor: AppColors.white,
@@ -2842,13 +2781,7 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
         color: AppColors.white.withOpacity(0.9),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: AppColors.white.withOpacity(0.5)),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.black.withOpacity(0.08),
-            blurRadius: 3,
-            offset: const Offset(0, 1),
-          ),
-        ],
+        boxShadow: AppDimensions.getBottomSheetShadow(context),
       ),
       child: Text(
         text,
@@ -3016,13 +2949,7 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
           color: color.withOpacity(0.2),
           width: 0.8,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: color.withOpacity(0.08),
-            blurRadius: 4,
-            offset: const Offset(0, 1),
-          ),
-        ],
+        boxShadow: AppDimensions.getBottomSheetShadow(context),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -3086,15 +3013,7 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
         border: Border.all(
           color: AppColors.getBorderColor(isDarkMode),
         ),
-        boxShadow: [
-          BoxShadow(
-            color: isDarkMode 
-                ? AppColors.black.withOpacity(0.02)
-                : AppColors.black.withOpacity(0.08),
-            blurRadius: 2,
-            offset: const Offset(0, 1),
-          ),
-        ],
+        boxShadow: AppDimensions.getBottomSheetShadow(context),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -3196,15 +3115,7 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
         border: Border.all(
           color: AppColors.getBorderColor(isDarkMode),
         ),
-        boxShadow: [
-          BoxShadow(
-            color: isDarkMode 
-                ? AppColors.black.withOpacity(0.02)
-                : AppColors.black.withOpacity(0.08),
-            blurRadius: 2,
-            offset: const Offset(0, 1),
-          ),
-        ],
+        boxShadow: AppDimensions.getBottomSheetShadow(context),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

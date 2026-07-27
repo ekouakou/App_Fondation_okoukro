@@ -515,6 +515,10 @@ class BeneficeDetailsScreen extends ConsumerWidget {
       );
     }
 
+    // Optimisation O(1)
+    final adherentMap = {for (var a in adherents) a.id: a};
+    final defaultAdherent = Adherent(nom: 'Adhérent inconnu', prenom: '', telephone: '');
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -549,10 +553,7 @@ class BeneficeDetailsScreen extends ConsumerWidget {
                   itemCount: parts.length,
                   itemBuilder: (context, index) {
                     final part = parts[index];
-                    final adherent = adherents.firstWhere(
-                          (a) => a.id == part.adherentId,
-                      orElse: () => Adherent(nom: '', prenom: '', telephone: ''),
-                    );
+                    final adherent = adherentMap[part.adherentId] ?? defaultAdherent;
                     return ListTile(
                       leading: CircleAvatar(
                         child: Text(adherent.nomComplet.isNotEmpty ? adherent.nomComplet[0].toUpperCase() : '?'),

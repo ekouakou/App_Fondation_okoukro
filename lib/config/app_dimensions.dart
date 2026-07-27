@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'app_colors.dart';
+import '../services/theme_service.dart';
 
 class AppDimensions {
   // Private constructor pour empêcher l'instanciation
@@ -90,5 +91,29 @@ class AppDimensions {
 
   static double getScaledSize(BuildContext context, double baseSize) {
     return baseSize * getScaleFactor(context);
+  }
+
+  // Ombre spécifique des bottom sheets (projetée vers le haut, offset y négatif)
+  static const double bottomSheetShadowBlur = 16.0;
+  static const Offset bottomSheetShadowOffset = Offset(0, -6);
+
+  static List<BoxShadow> getBottomSheetShadow(
+    BuildContext context, {
+    bool enabled = true,
+  }) {
+    if (!enabled) return [];
+    
+    // Détection basique du mode sombre pour adapter l'ombre sans déclencher de rebuild avec Theme.of(context)
+    final isDark = ThemeService().isDarkMode;
+    
+    return [
+      BoxShadow(
+        color: isDark 
+            ? Colors.black.withOpacity(0.3)
+            : Colors.black.withOpacity(0.05),
+        blurRadius: bottomSheetShadowBlur,
+        offset: bottomSheetShadowOffset,
+      ),
+    ];
   }
 }

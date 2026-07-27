@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../config/app_dimensions.dart';
 import 'package:provider/provider.dart';
 import '../services/auth_service.dart';
 import '../config/app_colors.dart';
@@ -180,13 +181,7 @@ class _AuthScreenState extends State<AuthScreen>
           decoration: BoxDecoration(
             gradient: AppColors.primaryGradient,
             shape: BoxShape.circle,
-            boxShadow: [
-              BoxShadow(
-                color: AppColors.primary.withOpacity(0.3),
-                blurRadius: 12,
-                offset: const Offset(0, 4),
-              ),
-            ],
+            boxShadow: AppDimensions.getBottomSheetShadow(context),
           ),
           child: Icon(
             Icons.account_balance,
@@ -548,14 +543,7 @@ class _AuthScreenState extends State<AuthScreen>
                   )
                 : AppColors.primaryGradient,
             borderRadius: BorderRadius.circular(16),
-            boxShadow: [
-              if (!authService.isLoading)
-                BoxShadow(
-                  color: AppColors.primary.withOpacity(0.3),
-                  blurRadius: 12,
-                  offset: const Offset(0, 4),
-                ),
-            ],
+            boxShadow: AppDimensions.getBottomSheetShadow(context),
           ),
           child: Material(
             color: Colors.transparent,
