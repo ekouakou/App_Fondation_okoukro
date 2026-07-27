@@ -1890,6 +1890,22 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
             ? AppColors.warning 
             : AppColors.error;
     final isExpanded = _expandedCotisations.contains(cotisation.id);
+
+    final statusBgColor = isDarkMode
+        ? statusColor.withOpacity(0.18)
+        : (estSoldee
+            ? const Color(0xFFDCFCE7)
+            : cotisation.montantPaye > 0
+                ? const Color(0xFFFEF3C7)
+                : const Color(0xFFFEE2E2));
+
+    final statusTextColor = isDarkMode
+        ? statusColor
+        : (estSoldee
+            ? const Color(0xFF166534)
+            : cotisation.montantPaye > 0
+                ? const Color(0xFF92400E)
+                : const Color(0xFF991B1B));
     
     return GestureDetector(
       onTap: () {
@@ -1902,111 +1918,92 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
         });
       },
       child: Container(
-        margin: const EdgeInsets.only(bottom: 6),
+        margin: const EdgeInsets.only(bottom: 8),
         decoration: BoxDecoration(
           color: AppColors.getSurfaceColor(isDarkMode),
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: AppColors.getBorderColor(isDarkMode),
-            width: 0.5,
+            color: isDarkMode ? AppColors.white.withOpacity(0.08) : AppColors.grey200,
+            width: 1.0,
           ),
-          boxShadow: AppDimensions.getBottomSheetShadow(context),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(isDarkMode ? 0.2 : 0.02),
+              blurRadius: 6,
+              offset: const Offset(0, 2),
+            ),
+          ],
         ),
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(8),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              child: Row(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            children: [
+              Row(
                 children: [
-                  // Avatar compact
                   Container(
-                    width: 32,
-                    height: 32,
+                    width: 38,
+                    height: 38,
                     decoration: BoxDecoration(
-                      color: statusColor.withOpacity(0.08),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: statusColor.withOpacity(0.2),
-                        width: 0.5,
-                      ),
+                      color: statusColor.withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(10),
                     ),
                     child: Icon(
-                      Icons.receipt_long,
-                      color: statusColor.withOpacity(0.7),
-                      size: 16,
+                      Icons.receipt_long_rounded,
+                      color: statusColor,
+                      size: 20,
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  
-                  // Informations principales
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        // Première ligne: Année et statut
                         Row(
                           children: [
                             Text(
-                              '${cotisation.annee}',
+                              'Année ${cotisation.annee}',
                               style: TextStyle(
-                                fontWeight: FontWeight.w600,
-                                fontSize: 13,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 14,
                                 color: AppColors.getTextColor(isDarkMode),
                               ),
                             ),
-                            const SizedBox(width: 6),
+                            const SizedBox(width: 8),
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                               decoration: BoxDecoration(
-                                color: statusColor.withOpacity(0.1),
-                                borderRadius: BorderRadius.circular(4),
+                                color: statusBgColor,
+                                borderRadius: BorderRadius.circular(6),
                               ),
                               child: Text(
                                 cotisation.statut,
                                 style: TextStyle(
-                                  color: statusColor,
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 9,
+                                  color: statusTextColor,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 10,
                                 ),
                               ),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 2),
-                        // Deuxième ligne: Montant et progression
+                        const SizedBox(height: 4),
                         Row(
                           children: [
                             Text(
                               cotisation.montantFormate,
                               style: TextStyle(
                                 color: AppColors.getTextColor(isDarkMode, type: TextType.secondary),
-                                fontWeight: FontWeight.w500,
-                                fontSize: 10,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Icon(
-                              Icons.trending_up_outlined,
-                              size: 10,
-                              color: AppColors.getTextColor(isDarkMode, type: TextType.tertiary),
-                            ),
-                            const SizedBox(width: 3),
-                            Text(
-                              '${cotisation.pourcentagePaye.toStringAsFixed(0)}%',
-                              style: TextStyle(
-                                color: AppColors.getTextColor(isDarkMode, type: TextType.secondary),
-                                fontSize: 10,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 11,
                               ),
                             ),
                             if (!estSoldee) ...[
                               const SizedBox(width: 6),
                               Text(
-                                '(-${cotisation.resteFormate})',
-                                style: TextStyle(
+                                '(Reste: -${cotisation.resteFormate})',
+                                style: const TextStyle(
                                   color: AppColors.error,
-                                  fontSize: 9,
+                                  fontSize: 10,
                                   fontWeight: FontWeight.w500,
                                 ),
                               ),
@@ -2016,40 +2013,38 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
                       ],
                     ),
                   ),
-                  
-                  // Barre de progression compacte et icône d'expansion
                   Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      // Barre de progression verticale compacte
-                      Container(
-                        width: 4,
-                        height: 24,
-                        decoration: BoxDecoration(
-                          color: AppColors.getBorderColor(isDarkMode),
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                        child: FractionallySizedBox(
-                          alignment: Alignment.bottomCenter,
-                          heightFactor: cotisation.pourcentagePaye / 100,
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color: statusColor,
-                              borderRadius: BorderRadius.circular(2),
-                            ),
-                          ),
+                      Text(
+                        '${cotisation.pourcentagePaye.toStringAsFixed(0)}%',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 13,
+                          color: statusColor,
                         ),
                       ),
                       const SizedBox(height: 4),
                       Icon(
-                        isExpanded ? Icons.expand_less : Icons.expand_more,
-                        size: 14,
+                        isExpanded ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down,
+                        size: 18,
                         color: AppColors.getTextColor(isDarkMode, type: TextType.tertiary),
                       ),
                     ],
                   ),
                 ],
               ),
-            ),
+              const SizedBox(height: 10),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: LinearProgressIndicator(
+                  value: (cotisation.pourcentagePaye / 100).clamp(0.0, 1.0),
+                  minHeight: 4,
+                  backgroundColor: isDarkMode ? AppColors.white.withOpacity(0.08) : AppColors.grey200,
+                  valueColor: AlwaysStoppedAnimation<Color>(statusColor),
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -2854,79 +2849,73 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
               margin: const EdgeInsets.symmetric(horizontal: 16),
               child: Column(
                 children: [
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 10),
                   Row(
                     children: [
                       Expanded(
                         child: _buildSummaryCard(
-                          'Cotisations', 
-                          '${adherentCotisations.length} / ${NumberFormat.currency(locale: 'fr_FR', symbol: '').format(totalCotisations)}',
-                          AppColors.success, 
-                          Icons.receipt_long,
-                          Colors.green[50]!,
+                          title: 'Cotisations Total',
+                          value: '${NumberFormat.currency(locale: 'fr_FR', symbol: '').format(totalCotisations)} FCFA',
+                          subtitle: '${adherentCotisations.length} cotisation(s)',
+                          progress: totalCotisations > 0 ? (totalPaye / totalCotisations).clamp(0.0, 1.0) : 0.0,
+                          color: AppColors.success,
+                          icon: Icons.receipt_long_rounded,
                         ),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 10),
                       Expanded(
                         child: _buildSummaryCard(
-                          'Taux Participation', 
-                          '${tauxParticipation.toStringAsFixed(1)}%',
-                          tauxParticipation >= 100 
+                          title: 'Taux Participation',
+                          value: '${tauxParticipation.toStringAsFixed(1)}%',
+                          subtitle: totalCotisations > 0 
+                              ? '${NumberFormat.currency(locale: 'fr_FR', symbol: '').format(totalPaye)} FCFA réglés'
+                              : 'Aucune cotisation',
+                          progress: (tauxParticipation / 100).clamp(0.0, 1.0),
+                          color: tauxParticipation >= 100 
                               ? AppColors.success 
                               : tauxParticipation >= 50 
                                   ? AppColors.warning 
-                                  : AppColors.error, 
-                          Icons.person_outline,
-                          tauxParticipation >= 100 
-                              ? Colors.green[50]!
-                              : tauxParticipation >= 50 
-                                  ? Colors.orange[50]!
-                                  : Colors.red[50]!,
+                                  : AppColors.error,
+                          icon: Icons.donut_large_rounded,
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 10),
                   Row(
                     children: [
                       Expanded(
                         child: _buildSummaryCard(
-                          'Contribution Bénéfice', 
-                          '${contributionBenefice.toStringAsFixed(1)}%',
-                          contributionBenefice >= 10 
+                          title: 'Contribution Bénéfice',
+                          value: '${contributionBenefice.toStringAsFixed(1)}%',
+                          subtitle: 'Sur bénéfice association',
+                          progress: (contributionBenefice / 20).clamp(0.0, 1.0),
+                          color: contributionBenefice >= 10 
                               ? AppColors.success 
                               : contributionBenefice >= 5 
                                   ? AppColors.warning 
-                                  : AppColors.error, 
-                          Icons.trending_up,
-                          contributionBenefice >= 10 
-                              ? Colors.green[50]!
-                              : contributionBenefice >= 5 
-                                  ? Colors.orange[50]!
-                                  : Colors.red[50]!,
+                                  : AppColors.secondary,
+                          icon: Icons.trending_up_rounded,
                         ),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 10),
                       Expanded(
                         child: _buildSummaryCard(
-                          'Part Budget Total', 
-                          '${partBudgetTotal.toStringAsFixed(1)}%',
-                          partBudgetTotal >= 5 
+                          title: 'Part Budget Total',
+                          value: '${partBudgetTotal.toStringAsFixed(1)}%',
+                          subtitle: 'Budget global assos.',
+                          progress: (partBudgetTotal / 20).clamp(0.0, 1.0),
+                          color: partBudgetTotal >= 5 
                               ? AppColors.primary 
                               : partBudgetTotal >= 2 
                                   ? AppColors.warning 
-                                  : AppColors.error, 
-                          Icons.pie_chart,
-                          partBudgetTotal >= 5 
-                              ? Colors.blue[50]!
-                              : partBudgetTotal >= 2 
-                                  ? Colors.orange[50]!
-                                  : Colors.red[50]!,
+                                  : AppColors.secondary,
+                          icon: Icons.pie_chart_outline_rounded,
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 14),
                 ],
               ),
             );
@@ -2936,20 +2925,36 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
     );
   }
 
-  Widget _buildSummaryCard(String title, String value, Color color, IconData icon, Color cardColor) {
+  Widget _buildSummaryCard({
+    required String title,
+    required String value,
+    required String subtitle,
+    required double progress,
+    required Color color,
+    required IconData icon,
+  }) {
     final isDarkMode = _themeService.isDarkMode;
-    
+    final cardBg = AppColors.getSurfaceColor(isDarkMode);
+    final borderColor = isDarkMode 
+        ? AppColors.white.withOpacity(0.08) 
+        : AppColors.grey200;
+
     return Container(
-      margin: const EdgeInsets.only(top: 4),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: cardColor,
-        borderRadius: BorderRadius.circular(10),
+        color: cardBg,
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: color.withOpacity(0.2),
-          width: 0.8,
+          color: borderColor,
+          width: 1.0,
         ),
-        boxShadow: AppDimensions.getBottomSheetShadow(context),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(isDarkMode ? 0.3 : 0.03),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2957,31 +2962,39 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
           Row(
             children: [
               Container(
-                padding: const EdgeInsets.all(6),
+                padding: const EdgeInsets.all(7),
                 decoration: BoxDecoration(
                   color: color.withOpacity(0.12),
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(10),
                 ),
-                child: Icon(icon, color: color, size: 16),
+                child: Icon(icon, color: color, size: 18),
               ),
               const Spacer(),
               Container(
-                width: 6,
-                height: 6,
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                 decoration: BoxDecoration(
-                  color: color,
-                  shape: BoxShape.circle,
+                  color: color.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  '${(progress * 100).toInt()}%',
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.bold,
+                    color: color,
+                  ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 10),
           Text(
             value,
             style: TextStyle(
-              fontSize: 16,
+              fontSize: 14,
               fontWeight: FontWeight.bold,
-              color: color,
+              color: AppColors.getTextColor(isDarkMode),
+              letterSpacing: -0.2,
             ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
@@ -2990,8 +3003,29 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
           Text(
             title,
             style: TextStyle(
-              fontSize: 10,
+              fontSize: 11,
               color: AppColors.getTextColor(isDarkMode, type: TextType.secondary),
+              fontWeight: FontWeight.w600,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          const SizedBox(height: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: progress,
+              minHeight: 4,
+              backgroundColor: color.withOpacity(0.12),
+              valueColor: AlwaysStoppedAnimation<Color>(color),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            subtitle,
+            style: TextStyle(
+              fontSize: 9.5,
+              color: AppColors.getTextColor(isDarkMode, type: TextType.tertiary),
               fontWeight: FontWeight.w500,
             ),
             maxLines: 1,
