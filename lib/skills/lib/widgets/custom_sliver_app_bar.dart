@@ -67,9 +67,10 @@ class CustomSliverAppBar extends StatelessWidget {
                 ),
           );
 
+    final bool canPop = ModalRoute.of(context)?.canPop ?? false;
     final resolvedLeading =
         leading ??
-        (automaticallyImplyLeading ? _buildDefaultLeading(context) : null);
+        (automaticallyImplyLeading && canPop ? _buildDefaultLeading(context) : null);
     final resolvedBgColor =
         backgroundColor ?? AppColors.screenSurfaceThemed(context);
     final resolvedSurfaceColor = surfaceTintColor ?? Colors.transparent;
@@ -170,7 +171,9 @@ class CustomSliverAppBar extends StatelessWidget {
     if (MainScreenWrapper.maybeOf(context) != null) {
       MainScreenWrapper.of(context).goBackToPreviousTab();
     } else {
-      Navigator.of(context).pop();
+      if (Navigator.of(context).canPop()) {
+        Navigator.of(context).pop();
+      }
     }
   }
 }

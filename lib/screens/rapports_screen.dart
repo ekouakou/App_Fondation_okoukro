@@ -18,6 +18,7 @@ import '../services/calcul_service.dart';
 import '../utils/constants.dart';
 import '../widgets/loading_widget.dart';
 import '../widgets/empty_state_widget.dart';
+import '../widgets/custom_sliver_app_bar.dart';
 
 class RapportsScreen extends ConsumerStatefulWidget {
   @override
@@ -59,9 +60,9 @@ class _RapportsScreenState extends ConsumerState<RapportsScreen> {
     final rapportsAsync = ref.watch(rapportProvider);
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text('Rapports'),
-        centerTitle: true,
+      appBar: CustomSliverAppBar(
+        title: 'Rapports',
+        isSliver: false,
         actions: [
           IconButton(
             icon: Icon(_useAdvancedMode ? Icons.view_list : Icons.dashboard),
@@ -70,11 +71,11 @@ class _RapportsScreenState extends ConsumerState<RapportsScreen> {
           ),
           if (_useAdvancedMode) ...[
             IconButton(
-              icon: Icon(Icons.filter_list),
+              icon: const Icon(Icons.filter_list),
               onPressed: _showFilterDialog,
             ),
             IconButton(
-              icon: Icon(Icons.refresh),
+              icon: const Icon(Icons.refresh),
               onPressed: () => ref.read(rapportProvider.notifier).loadRapports(),
             ),
           ],

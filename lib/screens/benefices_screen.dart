@@ -10,6 +10,7 @@ import '../models/cotisation.dart';
 import '../utils/constants.dart';
 import '../widgets/loading_widget.dart';
 import '../widgets/empty_state_widget.dart';
+import '../widgets/custom_sliver_app_bar.dart';
 
 class BeneficesScreen extends ConsumerStatefulWidget {
   @override
@@ -366,9 +367,9 @@ class BeneficeDetailsScreen extends ConsumerWidget {
     final partsAsync = ref.watch(partsBeneficeProvider(benefice.id));
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text('Détails du bénéfice'),
-        centerTitle: true,
+      appBar: CustomSliverAppBar(
+        title: 'Détails du bénéfice',
+        isSliver: false,
       ),
       body: SingleChildScrollView(
         padding: EdgeInsets.all(16),

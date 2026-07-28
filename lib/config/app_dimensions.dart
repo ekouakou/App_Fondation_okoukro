@@ -116,4 +116,23 @@ class AppDimensions {
       ),
     ];
   }
+
+  static double getButtonBorderRadius(BuildContext context) {
+    return getScaledSize(context, buttonBorderRadius);
+  }
+
+  static List<BoxShadow> getSettingsCardShadow(
+    BuildContext context, {
+    bool enabled = true,
+  }) {
+    if (!enabled) return [];
+    final isDark = ThemeService().isDarkMode;
+    return [
+      BoxShadow(
+        color: isDark ? Colors.black.withOpacity(0.3) : Colors.black.withOpacity(0.05),
+        blurRadius: 12.0,
+        offset: const Offset(0, 4),
+      ),
+    ];
+  }
 }

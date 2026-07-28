@@ -16,6 +16,7 @@ import '../widgets/empty_state_widget.dart';
 import '../widgets/custom_tab_bar.dart';
 import 'cotisations_screen.dart';
 import '../widgets/bottom_sheets/reusable_bottom_sheet.dart';
+import '../widgets/custom_sliver_app_bar.dart';
 import '../widgets/components/custom_text_input.dart';
 import '../widgets/components/custom_date_input.dart';
 import '../widgets/components/custom_button.dart';
@@ -2642,35 +2643,24 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
   }
 
   Widget _buildSliverAppBar(bool isDarkMode) {
-    return SliverAppBar(
+    return CustomSliverAppBar(
+      title: widget.adherent.nomComplet,
+      isSliver: true,
       expandedHeight: 50,
       floating: false,
       pinned: true,
       backgroundColor: AppColors.getPureAppBarBackground(isDarkMode),
-      elevation: 0,
       surfaceTintColor: Colors.transparent,
-      flexibleSpace: FlexibleSpaceBar(
-        background: Container(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: isDarkMode 
-                  ? [AppColors.pureBlack, AppColors.pureBlack]
-                  : [AppColors.primary.withOpacity(0.05), Colors.transparent],
-            ),
+      flexibleSpace: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: isDarkMode 
+                ? [AppColors.pureBlack, AppColors.pureBlack]
+                : [AppColors.primary.withOpacity(0.05), Colors.transparent],
           ),
         ),
-        title: Text(
-          widget.adherent.nomComplet,
-          style: TextStyle(
-            color: isDarkMode ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
-            fontWeight: FontWeight.bold,
-            fontSize: 20,
-          ),
-        ),
-        centerTitle: true,
-        titlePadding: const EdgeInsets.only(bottom: 16),
       ),
     );
   }

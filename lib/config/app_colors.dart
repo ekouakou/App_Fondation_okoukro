@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../services/theme_service.dart';
 
 /// Palette de couleurs unifiée basée sur le bleu
 /// Design System pour l'application Parent Responsable
@@ -235,6 +236,19 @@ class AppColors {
     return isDarkMode(context)
         ? const Color.fromARGB(255, 15, 15, 15)
         : Colors.white;
+  }
+
+  // Theme-aware methods for CustomSliverAppBar
+  static Color screenSurfaceThemed(BuildContext context) {
+    return ThemeService().isDarkMode ? backgroundDark : backgroundLight;
+  }
+
+  static Color screenCardThemed(BuildContext context) {
+    return ThemeService().isDarkMode ? const Color(0xFF1E1E1E) : Colors.white;
+  }
+
+  static Color screenTextPrimaryThemed(BuildContext context) {
+    return ThemeService().isDarkMode ? Colors.white : const Color(0xFF1A1A2A);
   }
 }
 

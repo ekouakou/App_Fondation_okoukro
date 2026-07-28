@@ -22,6 +22,7 @@ import 'services/theme_service.dart';
 import 'config/app_theme.dart';
 import 'utils/constants.dart';
 import 'firebase_options.dart';
+import 'widgets/custom_sliver_app_bar.dart';
 
 // Provider pour ThemeService
 final themeServiceProvider = ChangeNotifierProvider((ref) => ThemeService());
@@ -165,11 +166,11 @@ class _MainScreenState extends State<MainScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       key: _scaffoldKey,
-      appBar: AppBar(
-        title: Text(_getScreenTitle()),
-        centerTitle: true,
+      appBar: CustomSliverAppBar(
+        title: _getScreenTitle(),
+        isSliver: false,
         leading: IconButton(
-          icon: Icon(Icons.menu),
+          icon: const Icon(Icons.menu),
           onPressed: () => _scaffoldKey.currentState?.openDrawer(),
         ),
       ),
