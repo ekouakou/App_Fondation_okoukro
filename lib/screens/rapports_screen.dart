@@ -1,9 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
-import 'package:pdf/pdf.dart';
-import 'package:pdf/widgets.dart' as pw;
-import 'package:printing/printing.dart';
 import '../models/adherent.dart';
 import '../models/cotisation.dart';
 import '../models/paiement.dart';
@@ -15,31 +12,45 @@ import '../providers/paiement_provider.dart';
 import '../providers/benefice_provider.dart';
 import '../providers/rapport_provider.dart';
 import '../services/calcul_service.dart';
-import '../utils/constants.dart';
+import '../services/theme_service.dart';
+import '../config/app_colors.dart';
+import '../config/app_dimensions.dart';
 import '../widgets/loading_widget.dart';
 import '../widgets/empty_state_widget.dart';
-import '../widgets/custom_sliver_app_bar.dart';
+import '../widgets/custom_tab_bar.dart';
+import '../widgets/bottom_sheets/reusable_bottom_sheet.dart';
+import 'rapport_pdf_viewer_screen.dart';
 
 class RapportsScreen extends ConsumerStatefulWidget {
   @override
   ConsumerState<RapportsScreen> createState() => _RapportsScreenState();
 }
 
-class _RapportsScreenState extends ConsumerState<RapportsScreen> {
+class _RapportsScreenState extends ConsumerState<RapportsScreen>
+    with SingleTickerProviderStateMixin {
   int anneeSelectionnee = DateTime.now().year;
-  String _typeRapport = 'global';
-  TypeRapport? _typeFiltre;
+  late TabController _tabController;
+  final ThemeService _themeService = ThemeService();
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
+  bool _searchExpanded = false;
   String? _adherentFiltre;
   DateTime? _dateDebutFiltre;
   DateTime? _dateFinFiltre;
-  String _searchQuery = '';
-  final TextEditingController _searchController = TextEditingController();
-  bool _useAdvancedMode = true;
+
+  // Index des tabs -> type de rapport filtré (null = Tous)
+  static const List<TypeRapport?> _tabTypes = [
+    null,
+    TypeRapport.cotisations,
+    TypeRapport.benefices,
+    TypeRapport.global,
+    TypeRapport.adherent,
+  ];
 
   @override
   void initState() {
     super.initState();
-    // Forcer le chargement des rapports au démarrage
+    _tabController = TabController(length: _tabTypes.length, vsync: this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(rapportProvider.notifier).loadRapports();
     });
@@ -47,190 +58,812 @@ class _RapportsScreenState extends ConsumerState<RapportsScreen> {
 
   @override
   void dispose() {
+    _tabController.dispose();
     _searchController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final isDarkMode = _themeService.isDarkMode;
     final adherentsAsync = ref.watch(adherentProvider);
     final cotisationsAsync = ref.watch(cotisationProvider);
     final paiementsAsync = ref.watch(paiementProvider);
     final beneficesAsync = ref.watch(beneficeProvider);
-    final rapportsAsync = ref.watch(rapportProvider);
 
     return Scaffold(
-      appBar: CustomSliverAppBar(
-        title: 'Rapports',
-        isSliver: false,
-        actions: [
-          IconButton(
-            icon: Icon(_useAdvancedMode ? Icons.view_list : Icons.dashboard),
-            onPressed: () => setState(() => _useAdvancedMode = !_useAdvancedMode),
-            tooltip: _useAdvancedMode ? 'Mode simple' : 'Mode avancé',
-          ),
-          if (_useAdvancedMode) ...[
-            IconButton(
-              icon: const Icon(Icons.filter_list),
-              onPressed: _showFilterDialog,
+      backgroundColor: isDarkMode ? const Color(0xFF0F1115) : Colors.white,
+      body: RefreshIndicator(
+        onRefresh: _rafraichirDonnees,
+        child: adherentsAsync.when(
+          loading: () => LoadingWidget(),
+          error: (error, stack) => _buildFullScreenError(
+              error, () => ref.read(adherentProvider.notifier).loadAdherents()),
+          data: (adherents) => cotisationsAsync.when(
+            loading: () => LoadingWidget(),
+            error: (error, stack) => _buildFullScreenError(error,
+                () => ref.read(cotisationProvider.notifier).loadCotisations()),
+            data: (cotisations) => paiementsAsync.when(
+              loading: () => LoadingWidget(),
+              error: (error, stack) => _buildFullScreenError(error,
+                  () => ref.read(paiementProvider.notifier).loadPaiements()),
+              data: (paiements) => beneficesAsync.when(
+                loading: () => LoadingWidget(),
+                error: (error, stack) => _buildFullScreenError(error,
+                    () => ref.read(beneficeProvider.notifier).loadBenefices()),
+                data: (benefices) =>
+                    _buildBody(adherents, cotisations, paiements, benefices),
+              ),
             ),
-            IconButton(
-              icon: const Icon(Icons.refresh),
-              onPressed: () => ref.read(rapportProvider.notifier).loadRapports(),
+          ),
+        ),
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _showGenerateRapportSheet,
+        icon: Icon(Icons.add_chart_rounded),
+        label:
+            Text('Générer', style: TextStyle(fontWeight: FontWeight.w600)),
+        backgroundColor: AppColors.primary,
+        foregroundColor: Colors.white,
+        elevation: 3,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      ),
+    );
+  }
+
+  Future<void> _rafraichirDonnees() async {
+    await ref.read(adherentProvider.notifier).loadAdherents();
+    await ref.read(cotisationProvider.notifier).loadCotisations();
+    await ref.read(paiementProvider.notifier).loadPaiements();
+    await ref.read(beneficeProvider.notifier).loadBenefices();
+    await ref.read(rapportProvider.notifier).loadRapports();
+  }
+
+  Widget _buildFullScreenError(Object error, VoidCallback onRetry) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              padding: EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                color: AppColors.error.withOpacity(0.08),
+                shape: BoxShape.circle,
+              ),
+              child:
+                  Icon(Icons.wifi_off_rounded, size: 40, color: AppColors.error),
+            ),
+            SizedBox(height: 16),
+            Text('Une erreur est survenue',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+            SizedBox(height: 6),
+            Text(
+              '$error',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
+            ),
+            SizedBox(height: 20),
+            ElevatedButton.icon(
+              onPressed: onRetry,
+              icon: Icon(Icons.refresh_rounded, size: 18),
+              label: Text('Réessayer'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+                padding: EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                shape:
+                    RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              ),
             ),
           ],
-        ],
-      ),
-      body: _useAdvancedMode ? _buildAdvancedMode(rapportsAsync, adherentsAsync) : _buildSimpleMode(adherentsAsync, cotisationsAsync, paiementsAsync, beneficesAsync),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _useAdvancedMode ? () => _showGenerateRapportDialog() : () => _exporterRapport(context),
-        elevation: 0,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        child: Icon(_useAdvancedMode ? Icons.add_chart : Icons.download),
-        tooltip: _useAdvancedMode ? 'Générer un rapport' : 'Exporter',
-      ),
-    );
-  }
-
-  Widget _buildAdvancedMode(AsyncValue<List<Rapport>> rapportsAsync, AsyncValue<List<Adherent>> adherentsAsync) {
-    return Column(
-      children: [
-        _buildSearchBar(),
-        _buildFiltersChips(),
-        Expanded(
-          child: rapportsAsync.when(
-            loading: () => Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  CircularProgressIndicator(),
-                  SizedBox(height: 16),
-                  Text('Chargement des rapports...', style: Theme.of(context).textTheme.bodyMedium),
-                ],
-              ),
-            ),
-            error: (error, stack) => Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.error_outline, size: 64, color: Colors.red),
-                  SizedBox(height: 16),
-                  Text('Erreur de chargement des rapports', style: Theme.of(context).textTheme.titleMedium),
-                  SizedBox(height: 8),
-                  Text('Détails: $error', style: Theme.of(context).textTheme.bodyMedium, textAlign: TextAlign.center),
-                  SizedBox(height: 16),
-                  ElevatedButton(
-                    onPressed: () => ref.read(rapportProvider.notifier).loadRapports(),
-                    child: Text('Réessayer'),
-                  ),
-                  SizedBox(height: 8),
-                  TextButton(
-                    onPressed: _showGenerateRapportDialog,
-                    child: Text('Générer un nouveau rapport'),
-                  ),
-                ],
-              ),
-            ),
-            data: (rapports) => adherentsAsync.when(
-              loading: () => LoadingWidget(),
-              error: (error, stack) => Center(child: Text('Erreur: $error')),
-              data: (adherents) => _buildRapportsList(rapports, adherents),
-            ),
-          ),
         ),
-      ],
+      ),
     );
   }
 
-  Widget _buildSimpleMode(AsyncValue<List<Adherent>> adherentsAsync, AsyncValue<List<Cotisation>> cotisationsAsync, AsyncValue<List<Paiement>> paiementsAsync, AsyncValue<List<Benefice>> beneficesAsync) {
-    return Column(
-      children: [
-        _buildHeader(),
-        _buildTypeSelector(),
-        Expanded(
-          child: adherentsAsync.when(
-            loading: () => LoadingWidget(),
-            error: (error, stack) => Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.error_outline, size: 64, color: Colors.red),
-                  SizedBox(height: 16),
-                  Text('Erreur: $error'),
-                  SizedBox(height: 16),
-                  ElevatedButton(
-                    onPressed: () => _refreshData(),
-                    child: Text('Réessayer'),
-                  ),
-                ],
-              ),
-            ),
-            data: (adherents) => cotisationsAsync.when(
-              loading: () => LoadingWidget(),
-              error: (error, stack) => Center(child: Text('Erreur: $error')),
-              data: (cotisations) => paiementsAsync.when(
-                loading: () => LoadingWidget(),
-                error: (error, stack) => Center(child: Text('Erreur: $error')),
-                data: (paiements) => beneficesAsync.when(
-                  loading: () => LoadingWidget(),
-                  error: (error, stack) => Center(child: Text('Erreur: $error')),
-                  data: (benefices) => _buildRapportContent(adherents, cotisations, paiements, benefices),
+  // ---------------------------------------------------------------------
+  // BODY
+  // ---------------------------------------------------------------------
+  Widget _buildBody(List<Adherent> adherents, List<Cotisation> cotisations,
+      List<Paiement> paiements, List<Benefice> benefices) {
+    final rapportsAsync = ref.watch(rapportProvider);
+    final stats = CalculService.genererStatistiques(
+        adherents, cotisations, paiements, anneeSelectionnee);
+
+    return CustomScrollView(
+      physics: AlwaysScrollableScrollPhysics(),
+      slivers: [
+        SliverToBoxAdapter(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildHeader(),
+              _buildOverviewCard(stats),
+              SizedBox(height: 20),
+              _buildMiniStatsGrid(stats, cotisations, benefices, rapportsAsync),
+              SizedBox(height: 24),
+              _buildSectionHeader(),
+              if (_searchExpanded) ...[
+                SizedBox(height: 10),
+                _buildSearchField(),
+              ],
+              SizedBox(height: 12),
+              _buildTypeTabs(rapportsAsync),
+              _buildActiveFilterChips(adherents),
+              SizedBox(height: 12),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: AnimatedBuilder(
+                  animation: _tabController,
+                  builder: (context, _) =>
+                      _buildRapportsSection(rapportsAsync, adherents),
                 ),
               ),
-            ),
+              SizedBox(height: 100),
+            ],
           ),
         ),
       ],
     );
   }
 
-  Widget _buildSearchBar() {
+  // ---------------------------------------------------------------------
+  // HEADER
+  // ---------------------------------------------------------------------
+  Widget _buildHeader() {
+    final isDarkMode = _themeService.isDarkMode;
     return Padding(
-      padding: EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Rapports',
+                style: TextStyle(
+                  fontSize: 21,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.getTextColor(isDarkMode),
+                  letterSpacing: -0.3,
+                ),
+              ),
+              SizedBox(height: 2),
+              Text(
+                'Suivi et historique',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                  color: AppColors.getTextColor(isDarkMode,
+                      type: TextType.secondary),
+                ),
+              ),
+            ],
+          ),
+          _buildYearPill(),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildYearPill() {
+    final isDarkMode = _themeService.isDarkMode;
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+      decoration: BoxDecoration(
+        color: AppColors.getSurfaceColor(isDarkMode),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.getBorderColor(isDarkMode)),
+        boxShadow: AppDimensions.getBottomSheetShadow(context),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _buildYearArrow(Icons.chevron_left_rounded,
+              () => setState(() => anneeSelectionnee--)),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: Text(
+              '$anneeSelectionnee',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: AppColors.getTextColor(isDarkMode),
+              ),
+            ),
+          ),
+          _buildYearArrow(Icons.chevron_right_rounded,
+              () => setState(() => anneeSelectionnee++)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildYearArrow(IconData icon, VoidCallback onTap) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Padding(
+        padding: const EdgeInsets.all(4),
+        child: Icon(icon, size: 18, color: AppColors.primary),
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------
+  // OVERVIEW HERO CARD
+  // ---------------------------------------------------------------------
+  Widget _buildOverviewCard(Map<String, dynamic> stats) {
+    final formatCurrency = NumberFormat.currency(
+        locale: 'fr_FR', symbol: 'FCFA', decimalDigits: 0);
+    final tauxRecouvrement = stats['tauxRecouvrement'] as double;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(24),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(24),
+          splashColor: Colors.transparent,
+          highlightColor: Colors.transparent,
+          onTap: () => _showOverviewDetailSheet(stats),
+          child: Container(
+            padding: EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(24),
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [AppColors.primary, AppColors.primary.withOpacity(0.75)],
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: AppColors.primary.withOpacity(0.28),
+                  blurRadius: 20,
+                  offset: Offset(0, 10),
+                ),
+              ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Montant collecté $anneeSelectionnee',
+                      style: TextStyle(
+                          color: Colors.white.withOpacity(0.85),
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500),
+                    ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          padding:
+                              EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withOpacity(0.18),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.trending_up_rounded,
+                                  size: 13, color: Colors.white),
+                              SizedBox(width: 4),
+                              Text(
+                                '${tauxRecouvrement.toStringAsFixed(0)}%',
+                                style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700),
+                              ),
+                            ],
+                          ),
+                        ),
+                        SizedBox(width: 6),
+                        Icon(Icons.chevron_right_rounded,
+                            size: 18, color: Colors.white.withOpacity(0.85)),
+                      ],
+                    ),
+                  ],
+                ),
+                SizedBox(height: 6),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    formatCurrency.format(stats['totalPayementsAnnee']),
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 30,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: -0.5,
+                    ),
+                  ),
+                ),
+                SizedBox(height: 16),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: LinearProgressIndicator(
+                    value: (tauxRecouvrement / 100).clamp(0, 1),
+                    minHeight: 8,
+                    backgroundColor: Colors.white.withOpacity(0.22),
+                    valueColor: AlwaysStoppedAnimation(Colors.white),
+                  ),
+                ),
+                SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _buildHeroStat(
+                        'Objectif',
+                        formatCurrency.format(stats['totalCotisationsAnnee']),
+                        Icons.flag_rounded,
+                      ),
+                    ),
+                    Container(
+                        width: 1,
+                        height: 30,
+                        color: Colors.white.withOpacity(0.2)),
+                    Expanded(
+                      child: _buildHeroStat(
+                        'Adhérents actifs',
+                        '${stats['nombreAdherents']}',
+                        Icons.groups_rounded,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHeroStat(String label, String value, IconData icon) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 4),
+      child: Row(
+        children: [
+          Icon(icon, size: 15, color: Colors.white.withOpacity(0.85)),
+          SizedBox(width: 6),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: TextStyle(
+                      color: Colors.white.withOpacity(0.75), fontSize: 10.5),
+                ),
+                Text(
+                  value,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showOverviewDetailSheet(Map<String, dynamic> stats) {
+    final isDarkMode = _themeService.isDarkMode;
+    final formatCurrency = NumberFormat.currency(
+        locale: 'fr_FR', symbol: 'FCFA', decimalDigits: 0);
+
+    ReusableBottomSheet.show(
+      context: context,
+      title: 'Vue d\'ensemble',
+      subtitle: 'Année $anneeSelectionnee',
+      icon: Icons.bar_chart_rounded,
+      iconColor: AppColors.primary,
+      iconBackgroundColor: AppColors.primary.withOpacity(0.1),
+      initialChildSize: 0.5,
+      minChildSize: 0.35,
+      maxChildSize: 0.8,
+      wrapWithScrollView: true,
+      content: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _buildDetailRow(isDarkMode, 'Montant collecté',
+                formatCurrency.format(stats['totalPayementsAnnee']),
+                Icons.payments_rounded,
+                isBold: true),
+            SizedBox(height: 16),
+            _buildDetailRow(isDarkMode, 'Objectif annuel',
+                formatCurrency.format(stats['totalCotisationsAnnee']),
+                Icons.flag_rounded),
+            SizedBox(height: 16),
+            _buildDetailRow(isDarkMode, 'Reste à collecter',
+                formatCurrency.format(stats['montantRestant']),
+                Icons.hourglass_bottom_rounded),
+            SizedBox(height: 16),
+            _buildDetailRow(
+                isDarkMode,
+                'Taux de recouvrement',
+                '${(stats['tauxRecouvrement'] as double).toStringAsFixed(1)}%',
+                Icons.trending_up_rounded),
+            Divider(height: 32),
+            _buildDetailRow(isDarkMode, 'Adhérents à jour',
+                '${stats['adherentsAJour']}', Icons.verified_rounded),
+            SizedBox(height: 16),
+            _buildDetailRow(isDarkMode, 'Adhérents en retard',
+                '${stats['adherentsRetard']}', Icons.warning_amber_rounded),
+            SizedBox(height: 24),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDetailRow(
+      bool isDarkMode, String label, String value, IconData icon,
+      {bool isBold = false}) {
+    return Row(
+      children: [
+        Container(
+          padding: EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: AppColors.primary.withOpacity(0.08),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Icon(icon, size: 18, color: AppColors.primary),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  color: AppColors.getTextColor(isDarkMode,
+                      type: TextType.secondary),
+                  fontSize: 12,
+                ),
+              ),
+              Text(
+                value,
+                style: TextStyle(
+                  color: AppColors.getTextColor(isDarkMode),
+                  fontSize: 16,
+                  fontWeight: isBold ? FontWeight.bold : FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ---------------------------------------------------------------------
+  // MINI STATS GRID
+  // ---------------------------------------------------------------------
+  Widget _buildMiniStatsGrid(Map<String, dynamic> stats,
+      List<Cotisation> cotisations, List<Benefice> benefices,
+      AsyncValue<List<Rapport>> rapportsAsync) {
+    final cotisationsAnnee =
+        cotisations.where((c) => c.annee == anneeSelectionnee).toList();
+    final cotisationsSoldees =
+        cotisationsAnnee.where((c) => c.estSoldee).length;
+    final beneficesAnnee =
+        benefices.where((b) => b.annee == anneeSelectionnee).toList();
+    final beneficesDistribues =
+        beneficesAnnee.where((b) => b.estDistribue).length;
+    final nombreRapports =
+        rapportsAsync.maybeWhen(data: (r) => r.length, orElse: () => 0);
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: GridView.count(
+        shrinkWrap: true,
+        physics: NeverScrollableScrollPhysics(),
+        crossAxisCount: 2,
+        mainAxisSpacing: 10,
+        crossAxisSpacing: 10,
+        childAspectRatio: 2.6,
+        children: [
+          _buildMiniStatCard(
+            icon: Icons.receipt_long_rounded,
+            iconColor: Color(0xFF3B82F6),
+            label: 'Cotisations soldées',
+            value: '$cotisationsSoldees/${cotisationsAnnee.length}',
+          ),
+          _buildMiniStatCard(
+            icon: Icons.card_giftcard_rounded,
+            iconColor: AppColors.success,
+            label: 'Bénéfices distribués',
+            value: '$beneficesDistribues/${beneficesAnnee.length}',
+          ),
+          _buildMiniStatCard(
+            icon: Icons.warning_amber_rounded,
+            iconColor: AppColors.error,
+            label: 'Adhérents en retard',
+            value: '${stats['adherentsRetard']}',
+          ),
+          _buildMiniStatCard(
+            icon: Icons.assessment_rounded,
+            iconColor: Color(0xFF8B5CF6),
+            label: 'Rapports générés',
+            value: '$nombreRapports',
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMiniStatCard({
+    required IconData icon,
+    required Color iconColor,
+    required String label,
+    required String value,
+    VoidCallback? onTap,
+  }) {
+    final isDarkMode = _themeService.isDarkMode;
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.getSurfaceColor(isDarkMode),
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: AppDimensions.getBottomSheetShadow(context),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          splashColor: Colors.transparent,
+          highlightColor: Colors.transparent,
+          onTap: onTap,
+          child: Padding(
+            padding: EdgeInsets.all(12),
+            child: Row(
+              children: [
+                Container(
+                  padding: EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: iconColor.withOpacity(0.12),
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  child: Icon(icon, size: 16, color: iconColor),
+                ),
+                SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        value,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.getTextColor(isDarkMode),
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          color: AppColors.getTextColor(isDarkMode,
+                              type: TextType.secondary),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------
+  // SECTION HEADER (recherche / filtre / refresh)
+  // ---------------------------------------------------------------------
+  Widget _buildSectionHeader() {
+    final isDarkMode = _themeService.isDarkMode;
+    final hasActiveFilters =
+        _adherentFiltre != null || _dateDebutFiltre != null;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            'Rapports générés',
+            style: TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w700,
+              color: AppColors.getTextColor(isDarkMode),
+            ),
+          ),
+          Row(
+            children: [
+              _buildIconButton(
+                _searchExpanded ? Icons.close_rounded : Icons.search_rounded,
+                () => setState(() {
+                  _searchExpanded = !_searchExpanded;
+                  if (!_searchExpanded) {
+                    _searchController.clear();
+                    _searchQuery = '';
+                  }
+                }),
+              ),
+              SizedBox(width: 6),
+              _buildIconButton(Icons.filter_list_rounded, _showFilterSheet,
+                  badge: hasActiveFilters),
+              SizedBox(width: 6),
+              _buildIconButton(Icons.refresh_rounded,
+                  () => ref.read(rapportProvider.notifier).loadRapports()),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildIconButton(IconData icon, VoidCallback onTap,
+      {bool badge = false}) {
+    final isDarkMode = _themeService.isDarkMode;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(12),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: onTap,
+            child: Container(
+              width: 36,
+              height: 36,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: AppColors.getSurfaceColor(isDarkMode),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppColors.getBorderColor(isDarkMode)),
+              ),
+              child: Icon(icon, size: 17, color: AppColors.getTextColor(isDarkMode)),
+            ),
+          ),
+        ),
+        if (badge)
+          Positioned(
+            top: -2,
+            right: -2,
+            child: Container(
+              width: 9,
+              height: 9,
+              decoration: BoxDecoration(
+                color: AppColors.primary,
+                shape: BoxShape.circle,
+                border: Border.all(
+                    color: isDarkMode ? Color(0xFF0F1115) : Color(0xFFF5F6FA),
+                    width: 2),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildSearchField() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
       child: TextField(
         controller: _searchController,
         decoration: InputDecoration(
           hintText: 'Rechercher un rapport...',
-          prefixIcon: Icon(Icons.search),
-          suffixIcon: _searchQuery.isNotEmpty
-              ? IconButton(
-            icon: Icon(Icons.clear),
-            onPressed: () {
-              _searchController.clear();
-              setState(() => _searchQuery = '');
-            },
-          )
-              : null,
+          prefixIcon: Icon(Icons.search_rounded, size: 20),
+          isDense: true,
         ),
         onChanged: (value) => setState(() => _searchQuery = value),
       ),
     );
   }
 
-  Widget _buildFiltersChips() {
-    if (_typeFiltre == null && _adherentFiltre == null && _dateDebutFiltre == null && _dateFinFiltre == null) {
-      return SizedBox.shrink();
+  // ---------------------------------------------------------------------
+  // TYPE TABS
+  // ---------------------------------------------------------------------
+  Widget _buildTypeTabs(AsyncValue<List<Rapport>> rapportsAsync) {
+    final isDarkMode = _themeService.isDarkMode;
+    final rapports =
+        rapportsAsync.maybeWhen(data: (r) => r, orElse: () => <Rapport>[]);
+
+    String? countFor(TypeRapport? type) {
+      final n = type == null
+          ? rapports.length
+          : rapports.where((r) => r.type == type).length;
+      return n > 0 ? '$n' : null;
     }
 
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Container(
+        padding: EdgeInsets.all(4),
+        decoration: BoxDecoration(
+          color: AppColors.getSurfaceColor(isDarkMode),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppColors.getBorderColor(isDarkMode)),
+        ),
+        child: CustomTabBar(
+          height: 38,
+          controller: _tabController,
+          tabs: [
+            TabItem(title: 'Tous', badge: countFor(null)),
+            TabItem(
+                title: 'Cotisations',
+                icon: Icons.receipt_long_rounded,
+                badge: countFor(TypeRapport.cotisations)),
+            TabItem(
+                title: 'Bénéfices',
+                icon: Icons.card_giftcard_rounded,
+                badge: countFor(TypeRapport.benefices)),
+            TabItem(
+                title: 'Global',
+                icon: Icons.assessment_rounded,
+                badge: countFor(TypeRapport.global)),
+            TabItem(
+                title: 'Adhérent',
+                icon: Icons.person_rounded,
+                badge: countFor(TypeRapport.adherent)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildActiveFilterChips(List<Adherent> adherents) {
+    if (_adherentFiltre == null && _dateDebutFiltre == null) {
+      return SizedBox.shrink();
+    }
+
+    final adherent = _adherentFiltre != null
+        ? adherents.firstWhere(
+            (a) => a.id == _adherentFiltre,
+            orElse: () => Adherent(nom: 'Inconnu', prenom: '', telephone: ''),
+          )
+        : null;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
       child: Wrap(
         spacing: 8,
+        runSpacing: 8,
         children: [
-          if (_typeFiltre != null)
-            Chip(
-              label: Text('Type: ${_typeFiltre.toString().split('.').last}'),
-              onDeleted: () => setState(() => _typeFiltre = null),
-            ),
-          if (_adherentFiltre != null)
-            Chip(
-              label: Text('Adhérent: $_adherentFiltre'),
-              onDeleted: () => setState(() => _adherentFiltre = null),
-            ),
+          if (adherent != null)
+            _buildFilterChip('Adhérent: ${adherent.nomComplet}',
+                () => setState(() => _adherentFiltre = null)),
           if (_dateDebutFiltre != null && _dateFinFiltre != null)
-            Chip(
-              label: Text('Période: ${DateFormat('dd/MM/yyyy').format(_dateDebutFiltre!)} - ${DateFormat('dd/MM/yyyy').format(_dateFinFiltre!)}'),
-              onDeleted: () => setState(() {
+            _buildFilterChip(
+              '${DateFormat('dd/MM/yy').format(_dateDebutFiltre!)} - ${DateFormat('dd/MM/yy').format(_dateFinFiltre!)}',
+              () => setState(() {
                 _dateDebutFiltre = null;
                 _dateFinFiltre = null;
               }),
@@ -240,173 +873,236 @@ class _RapportsScreenState extends ConsumerState<RapportsScreen> {
     );
   }
 
-  Widget _buildRapportsList(List<Rapport> rapports, List<Adherent> adherents) {
-    // Filtrer les rapports
-    List<Rapport> rapportsFiltres = rapports;
+  Widget _buildFilterChip(String label, VoidCallback onDeleted) {
+    return Chip(
+      label: Text(label, style: TextStyle(fontSize: 12)),
+      onDeleted: onDeleted,
+      backgroundColor: AppColors.primary.withOpacity(0.1),
+      side: BorderSide(color: AppColors.primary.withOpacity(0.3)),
+      labelStyle: TextStyle(color: AppColors.primary),
+      deleteIconColor: AppColors.primary,
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    );
+  }
 
-    if (_typeFiltre != null) {
-      rapportsFiltres = rapportsFiltres.where((r) => r.type == _typeFiltre).toList();
-    }
+  // ---------------------------------------------------------------------
+  // LISTE DES RAPPORTS
+  // ---------------------------------------------------------------------
+  Widget _buildRapportsSection(
+      AsyncValue<List<Rapport>> rapportsAsync, List<Adherent> adherents) {
+    return rapportsAsync.when(
+      loading: () => Padding(
+        padding: EdgeInsets.symmetric(vertical: 40),
+        child: LoadingWidget(message: 'Chargement des rapports...'),
+      ),
+      error: (error, stack) => _buildInlineError('$error',
+          () => ref.read(rapportProvider.notifier).loadRapports()),
+      data: (rapports) => _buildRapportsList(rapports, adherents),
+    );
+  }
 
-    if (_adherentFiltre != null) {
-      rapportsFiltres = rapportsFiltres.where((r) => r.adherentId == _adherentFiltre).toList();
-    }
-
-    if (_dateDebutFiltre != null && _dateFinFiltre != null) {
-      rapportsFiltres = rapportsFiltres.where((r) {
-        return r.dateDebut.isAfter(_dateDebutFiltre!.subtract(Duration(days: 1))) && 
-               r.dateFin.isBefore(_dateFinFiltre!.add(Duration(days: 1)));
-      }).toList();
-    }
-
-    if (_searchQuery.isNotEmpty) {
-      final lowerQuery = _searchQuery.toLowerCase();
-      rapportsFiltres = rapportsFiltres.where((rapport) {
-        return rapport.titre.toLowerCase().contains(lowerQuery) ||
-            rapport.description.toLowerCase().contains(lowerQuery) ||
-            rapport.typeFormate.toLowerCase().contains(lowerQuery);
-      }).toList();
-    }
-
-    if (rapportsFiltres.isEmpty) {
-      return EmptyStateWidget(
-        icon: Icons.assessment,
-        title: 'Aucun rapport trouvé',
-        subtitle: _searchQuery.isNotEmpty || _typeFiltre != null || _adherentFiltre != null
-            ? 'Aucun rapport ne correspond à vos critères de recherche'
-            : 'Commencez par générer votre premier rapport',
-        action: FloatingActionButton(
-          onPressed: _showGenerateRapportDialog,
-          elevation: 0,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          child: Icon(Icons.add_chart),
-        ),
-      );
-    }
-
-    return RefreshIndicator(
-      onRefresh: () => ref.read(rapportProvider.notifier).loadRapports(),
-      child: ListView.builder(
-        itemCount: rapportsFiltres.length,
-        itemBuilder: (context, index) {
-          final rapport = rapportsFiltres[index];
-          return _buildRapportCard(rapport, adherents);
-        },
+  Widget _buildInlineError(String message, VoidCallback onRetry) {
+    final isDarkMode = _themeService.isDarkMode;
+    return Container(
+      padding: EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.error.withOpacity(0.08),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.error.withOpacity(0.2)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.error_outline_rounded, color: AppColors.error, size: 20),
+          SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              'Erreur de chargement des rapports',
+              style: TextStyle(
+                color: AppColors.getTextColor(isDarkMode),
+                fontWeight: FontWeight.w600,
+                fontSize: 13,
+              ),
+            ),
+          ),
+          TextButton(onPressed: onRetry, child: Text('Réessayer')),
+        ],
       ),
     );
   }
 
-  Widget _buildRapportCard(Rapport rapport, List<Adherent> adherents) {
-    final adherentMap = {for (var a in adherents) a.id: a};
-    final adherent = rapport.adherentId != null
-        ? adherentMap[rapport.adherentId] ?? Adherent(nom: 'Inconnu', prenom: '', telephone: '')
-        : null;
+  Widget _buildRapportsList(List<Rapport> rapports, List<Adherent> adherents) {
+    final typeFiltre = _tabTypes[_tabController.index];
+    List<Rapport> filtres = rapports;
 
-    return Card(
-      margin: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: ListTile(
-        leading: CircleAvatar(
-          backgroundColor: _getTypeColor(rapport.type).withOpacity(0.1),
-          child: Icon(
-            _getTypeIcon(rapport.type),
-            color: _getTypeColor(rapport.type),
+    if (typeFiltre != null) {
+      filtres = filtres.where((r) => r.type == typeFiltre).toList();
+    }
+    if (_adherentFiltre != null) {
+      filtres = filtres.where((r) => r.adherentId == _adherentFiltre).toList();
+    }
+    if (_dateDebutFiltre != null && _dateFinFiltre != null) {
+      filtres = filtres.where((r) {
+        return r.dateDebut
+                .isAfter(_dateDebutFiltre!.subtract(Duration(days: 1))) &&
+            r.dateFin.isBefore(_dateFinFiltre!.add(Duration(days: 1)));
+      }).toList();
+    }
+    if (_searchQuery.isNotEmpty) {
+      final q = _searchQuery.toLowerCase();
+      filtres = filtres.where((r) {
+        return r.titre.toLowerCase().contains(q) ||
+            r.description.toLowerCase().contains(q) ||
+            r.typeFormate.toLowerCase().contains(q);
+      }).toList();
+    }
+
+    filtres.sort((a, b) => b.dateGeneration.compareTo(a.dateGeneration));
+
+    if (filtres.isEmpty) {
+      final aDesFiltres = _searchQuery.isNotEmpty ||
+          _adherentFiltre != null ||
+          _dateDebutFiltre != null ||
+          typeFiltre != null;
+      return Padding(
+        padding: EdgeInsets.symmetric(vertical: 20),
+        child: EmptyStateWidget(
+          icon: Icons.assessment_rounded,
+          title: 'Aucun rapport trouvé',
+          subtitle: aDesFiltres
+              ? 'Aucun rapport ne correspond à vos critères'
+              : 'Commencez par générer votre premier rapport',
+          action: ElevatedButton.icon(
+            onPressed: _showGenerateRapportSheet,
+            icon: Icon(Icons.add_chart_rounded, size: 18),
+            label: Text('Générer un rapport'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+              padding: EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+              shape:
+                  RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            ),
           ),
         ),
-        title: Text(
-          rapport.titre,
-          style: TextStyle(fontWeight: FontWeight.bold),
-        ),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(height: 4),
-            Text('Type: ${rapport.typeFormate} • Période: ${rapport.periodeFormate}'),
-            SizedBox(height: 4),
-            Text('Période: ${rapport.periodeTexte}'),
-            if (adherent != null) ...[
-              SizedBox(height: 4),
-              Text('Adhérent: ${adherent.nomComplet}'),
-            ],
-            SizedBox(height: 4),
-            Text(
-              'Généré le: ${DateFormat('dd MMM yyyy à HH:mm').format(rapport.dateGeneration)}',
-              style: TextStyle(fontSize: 12, color: Colors.grey[600]),
-            ),
-          ],
-        ),
-        trailing: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Text(
-              _getResumeStatistiques(rapport),
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 12,
-              ),
-            ),
-            SizedBox(height: 4),
-            PopupMenuButton<String>(
-              onSelected: (value) => _handleMenuAction(value, rapport),
-              itemBuilder: (context) => [
-                PopupMenuItem(
-                  value: 'view',
-                  child: Row(
+      );
+    }
+
+    return Column(
+      children: filtres.map((r) => _buildRapportCard(r, adherents)).toList(),
+    );
+  }
+
+  Widget _buildRapportCard(Rapport rapport, List<Adherent> adherents) {
+    final isDarkMode = _themeService.isDarkMode;
+    final adherentMap = {for (var a in adherents) a.id: a};
+    final adherent =
+        rapport.adherentId != null ? adherentMap[rapport.adherentId] : null;
+    final color = _getTypeColor(rapport.type);
+
+    return Container(
+      margin: EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: AppColors.getSurfaceColor(isDarkMode),
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: AppDimensions.getBottomSheetShadow(context),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          splashColor: Colors.transparent,
+          highlightColor: Colors.transparent,
+          onTap: () => _showRapportDetailsSheet(rapport, adherent),
+          child: Padding(
+            padding: EdgeInsets.all(14),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  padding: EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: color.withOpacity(0.12),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(_getTypeIcon(rapport.type), color: color, size: 18),
+                ),
+                SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(Icons.visibility, size: 16),
-                      SizedBox(width: 8),
-                      Text('Voir'),
+                      Text(
+                        rapport.titre,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14.5,
+                          color: AppColors.getTextColor(isDarkMode),
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      SizedBox(height: 3),
+                      Text(
+                        '${rapport.typeFormate} · ${rapport.periodeTexte}',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: AppColors.getTextColor(isDarkMode,
+                              type: TextType.secondary),
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      if (adherent != null) ...[
+                        SizedBox(height: 2),
+                        Text(
+                          adherent.nomComplet,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: AppColors.getTextColor(isDarkMode,
+                                type: TextType.tertiary),
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                      SizedBox(height: 4),
+                      Text(
+                        'Généré le ${DateFormat('dd MMM yyyy', 'fr').format(rapport.dateGeneration)}',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          color: AppColors.getTextColor(isDarkMode,
+                              type: TextType.tertiary),
+                        ),
+                      ),
                     ],
                   ),
                 ),
-                if (rapport.estModifiable) ...[
-                  PopupMenuItem(
-                    value: 'edit',
-                    child: Row(
-                      children: [
-                        Icon(Icons.edit, size: 16),
-                        SizedBox(width: 8),
-                        Text('Modifier'),
-                      ],
+                SizedBox(width: 8),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      _getResumeStatistiques(rapport),
+                      textAlign: TextAlign.right,
+                      style:
+                          TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: color),
                     ),
-                  ),
-                  PopupMenuItem(
-                    value: 'duplicate',
-                    child: Row(
-                      children: [
-                        Icon(Icons.copy, size: 16),
-                        SizedBox(width: 8),
-                        Text('Dupliquer'),
-                      ],
+                    SizedBox(height: 6),
+                    InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () => _showRapportActionsSheet(rapport),
+                      child: Padding(
+                        padding: EdgeInsets.all(4),
+                        child: Icon(Icons.more_vert_rounded,
+                            size: 18, color: Colors.grey.shade500),
+                      ),
                     ),
-                  ),
-                ],
-                PopupMenuItem(
-                  value: 'export',
-                  child: Row(
-                    children: [
-                      Icon(Icons.download, size: 16),
-                      SizedBox(width: 8),
-                      Text('Exporter'),
-                    ],
-                  ),
+                  ],
                 ),
-                if (rapport.estModifiable)
-                  PopupMenuItem(
-                    value: 'delete',
-                    child: Row(
-                      children: [
-                        Icon(Icons.delete, size: 16, color: Colors.red),
-                        SizedBox(width: 8),
-                        Text('Supprimer', style: TextStyle(color: Colors.red)),
-                      ],
-                    ),
-                  ),
               ],
             ),
-          ],
+          ),
         ),
-        onTap: () => _showRapportDetails(rapport, adherent),
       ),
     );
   }
@@ -414,26 +1110,26 @@ class _RapportsScreenState extends ConsumerState<RapportsScreen> {
   Color _getTypeColor(TypeRapport type) {
     switch (type) {
       case TypeRapport.cotisations:
-        return Colors.blue;
+        return Color(0xFF3B82F6);
       case TypeRapport.benefices:
-        return Colors.green;
+        return AppColors.success;
       case TypeRapport.global:
-        return Colors.purple;
+        return Color(0xFF8B5CF6);
       case TypeRapport.adherent:
-        return Colors.orange;
+        return Color(0xFFF59E0B);
     }
   }
 
   IconData _getTypeIcon(TypeRapport type) {
     switch (type) {
       case TypeRapport.cotisations:
-        return Icons.money;
+        return Icons.receipt_long_rounded;
       case TypeRapport.benefices:
-        return Icons.trending_up;
+        return Icons.card_giftcard_rounded;
       case TypeRapport.global:
-        return Icons.assessment;
+        return Icons.assessment_rounded;
       case TypeRapport.adherent:
-        return Icons.person;
+        return Icons.person_rounded;
     }
   }
 
@@ -451,38 +1147,191 @@ class _RapportsScreenState extends ConsumerState<RapportsScreen> {
     }
   }
 
-  void _handleMenuAction(String action, Rapport rapport) {
-    switch (action) {
-      case 'view':
-        _showRapportDetails(rapport, null);
-        break;
-      case 'edit':
-        _showEditRapportDialog(rapport);
-        break;
-      case 'duplicate':
-        _showDuplicateRapportDialog(rapport);
-        break;
-      case 'export':
-        _showExportDialog(rapport);
-        break;
-      case 'delete':
-        _showDeleteConfirmation(rapport);
-        break;
-    }
+  // ---------------------------------------------------------------------
+  // ACTIONS BOTTOM SHEET (par carte)
+  // ---------------------------------------------------------------------
+  void _showRapportActionsSheet(Rapport rapport) {
+    final isDarkMode = _themeService.isDarkMode;
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => Container(
+        decoration: BoxDecoration(
+          color: AppColors.screenSurfaceThemed(sheetContext),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: EdgeInsets.symmetric(vertical: 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 40,
+                  height: 4,
+                  margin: EdgeInsets.only(bottom: 16),
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade400,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 20),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      rapport.titre,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.getTextColor(isDarkMode),
+                      ),
+                    ),
+                  ),
+                ),
+                SizedBox(height: 8),
+                _buildActionTile(
+                  icon: Icons.visibility_rounded,
+                  color: AppColors.primary,
+                  label: 'Voir les détails',
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    _showRapportDetailsSheet(rapport, null);
+                  },
+                ),
+                _buildActionTile(
+                  icon: Icons.picture_as_pdf_rounded,
+                  color: Colors.red,
+                  label: 'Voir en PDF',
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    _showRapportPdf(rapport);
+                  },
+                ),
+                if (rapport.estModifiable) ...[
+                  _buildActionTile(
+                    icon: Icons.edit_rounded,
+                    color: AppColors.warning,
+                    label: 'Modifier',
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      _showEditRapportSheet(rapport);
+                    },
+                  ),
+                  _buildActionTile(
+                    icon: Icons.copy_rounded,
+                    color: Color(0xFF8B5CF6),
+                    label: 'Dupliquer',
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      _showDuplicateRapportSheet(rapport);
+                    },
+                  ),
+                ],
+                _buildActionTile(
+                  icon: Icons.ios_share_rounded,
+                  color: AppColors.success,
+                  label: 'Exporter',
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    _showExportRapportSheet(rapport);
+                  },
+                ),
+                if (rapport.estModifiable)
+                  _buildActionTile(
+                    icon: Icons.delete_rounded,
+                    color: AppColors.error,
+                    label: 'Supprimer',
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      _showDeleteConfirmation(rapport);
+                    },
+                  ),
+                SizedBox(height: 8),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
-  void _showFilterDialog() {
-    showDialog(
+  Widget _buildActionTile({
+    required IconData icon,
+    required Color color,
+    required String label,
+    required VoidCallback onTap,
+  }) {
+    final isDarkMode = _themeService.isDarkMode;
+    return ListTile(
+      onTap: onTap,
+      leading: Container(
+        padding: EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: color.withOpacity(0.1),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Icon(icon, color: color, size: 20),
+      ),
+      title: Text(
+        label,
+        style: TextStyle(
+            fontWeight: FontWeight.w500, color: AppColors.getTextColor(isDarkMode)),
+      ),
+    );
+  }
+
+  void _showRapportPdf(Rapport rapport) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (context) => RapportPdfViewerScreen(rapport: rapport)),
+    );
+  }
+
+  // ---------------------------------------------------------------------
+  // GÉNÉRER UN RAPPORT (bottom sheet)
+  // ---------------------------------------------------------------------
+  void _showGenerateRapportSheet() {
+    ReusableBottomSheet.show(
       context: context,
-      builder: (context) => FilterDialog(
-        typeFiltre: _typeFiltre,
+      title: 'Générer un rapport',
+      subtitle: 'Créer un nouveau rapport à partir des données',
+      icon: Icons.add_chart_rounded,
+      iconColor: AppColors.primary,
+      iconBackgroundColor: AppColors.primary.withOpacity(0.1),
+      initialChildSize: 0.75,
+      minChildSize: 0.5,
+      maxChildSize: 0.95,
+      useKeyboardPadding: true,
+      content: _GenerateRapportForm(),
+    );
+  }
+
+  // ---------------------------------------------------------------------
+  // FILTRER (bottom sheet)
+  // ---------------------------------------------------------------------
+  void _showFilterSheet() {
+    ReusableBottomSheet.show(
+      context: context,
+      title: 'Filtrer les rapports',
+      subtitle: 'Par adhérent ou période',
+      icon: Icons.filter_list_rounded,
+      iconColor: AppColors.primary,
+      iconBackgroundColor: AppColors.primary.withOpacity(0.1),
+      initialChildSize: 0.5,
+      minChildSize: 0.35,
+      maxChildSize: 0.8,
+      content: _FilterSheetContent(
         adherentFiltre: _adherentFiltre,
         dateDebutFiltre: _dateDebutFiltre,
         dateFinFiltre: _dateFinFiltre,
-        onApply: (type, adherent, dateDebut, dateFin) {
+        onApply: (adherentId, dateDebut, dateFin) {
           setState(() {
-            _typeFiltre = type;
-            _adherentFiltre = adherent;
+            _adherentFiltre = adherentId;
             _dateDebutFiltre = dateDebut;
             _dateFinFiltre = dateFin;
           });
@@ -491,51 +1340,99 @@ class _RapportsScreenState extends ConsumerState<RapportsScreen> {
     );
   }
 
-  void _showGenerateRapportDialog() {
-    showDialog(
+  // ---------------------------------------------------------------------
+  // DÉTAILS (bottom sheet)
+  // ---------------------------------------------------------------------
+  void _showRapportDetailsSheet(Rapport rapport, Adherent? adherent) {
+    final color = _getTypeColor(rapport.type);
+    ReusableBottomSheet.show(
       context: context,
-      builder: (context) => GenerateRapportDialog(),
+      title: rapport.titre,
+      subtitle: rapport.typeFormate,
+      icon: _getTypeIcon(rapport.type),
+      iconColor: color,
+      iconBackgroundColor: color.withOpacity(0.1),
+      initialChildSize: 0.55,
+      minChildSize: 0.4,
+      maxChildSize: 0.9,
+      content: _RapportDetailsContent(rapport: rapport, adherent: adherent),
     );
   }
 
-  void _showRapportDetails(Rapport rapport, Adherent? adherent) {
-    showDialog(
+  // ---------------------------------------------------------------------
+  // EXPORTER (bottom sheet)
+  // ---------------------------------------------------------------------
+  void _showExportRapportSheet(Rapport rapport) {
+    ReusableBottomSheet.show(
       context: context,
-      builder: (context) => RapportDetailsDialog(rapport: rapport, adherent: adherent),
+      title: 'Exporter le rapport',
+      subtitle: rapport.titre,
+      icon: Icons.ios_share_rounded,
+      iconColor: AppColors.success,
+      iconBackgroundColor: AppColors.success.withOpacity(0.1),
+      initialChildSize: 0.4,
+      minChildSize: 0.3,
+      maxChildSize: 0.6,
+      content: _ExportSheetContent(rapport: rapport),
     );
   }
 
-  void _showEditRapportDialog(Rapport rapport) {
-    showDialog(
+  // ---------------------------------------------------------------------
+  // MODIFIER (bottom sheet)
+  // ---------------------------------------------------------------------
+  void _showEditRapportSheet(Rapport rapport) {
+    ReusableBottomSheet.show(
       context: context,
-      builder: (context) => EditRapportDialog(rapport: rapport),
-    ).then((_) {
-      ref.read(rapportProvider.notifier).loadRapports();
-    });
-  }
-
-  void _showDuplicateRapportDialog(Rapport rapport) {
-    showDialog(
-      context: context,
-      builder: (context) => DuplicateRapportDialog(rapportOriginal: rapport),
-    ).then((_) {
-      ref.read(rapportProvider.notifier).loadRapports();
-    });
-  }
-
-  void _showExportDialog(Rapport rapport) {
-    showDialog(
-      context: context,
-      builder: (context) => ExportRapportDialog(rapport: rapport),
+      title: 'Modifier le rapport',
+      icon: Icons.edit_rounded,
+      iconColor: AppColors.warning,
+      iconBackgroundColor: AppColors.warning.withOpacity(0.1),
+      initialChildSize: 0.45,
+      minChildSize: 0.3,
+      maxChildSize: 0.7,
+      useKeyboardPadding: true,
+      content: _EditRapportForm(rapport: rapport),
     );
   }
 
+  // ---------------------------------------------------------------------
+  // DUPLIQUER (bottom sheet)
+  // ---------------------------------------------------------------------
+  void _showDuplicateRapportSheet(Rapport rapport) {
+    ReusableBottomSheet.show(
+      context: context,
+      title: 'Dupliquer le rapport',
+      icon: Icons.copy_rounded,
+      iconColor: Color(0xFF8B5CF6),
+      iconBackgroundColor: Color(0xFF8B5CF6).withOpacity(0.1),
+      initialChildSize: 0.4,
+      minChildSize: 0.3,
+      maxChildSize: 0.6,
+      useKeyboardPadding: true,
+      content: _DuplicateRapportForm(rapportOriginal: rapport),
+    );
+  }
+
+  // ---------------------------------------------------------------------
+  // SUPPRIMER (confirmation)
+  // ---------------------------------------------------------------------
   void _showDeleteConfirmation(Rapport rapport) {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        icon: Container(
+          padding: EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: AppColors.error.withOpacity(0.1),
+            shape: BoxShape.circle,
+          ),
+          child: Icon(Icons.delete_rounded, color: AppColors.error, size: 28),
+        ),
         title: Text('Supprimer le rapport'),
-        content: Text('Êtes-vous sûr de vouloir supprimer le rapport "${rapport.titre}" ? Cette action est irréversible.'),
+        content: Text(
+            'Êtes-vous sûr de vouloir supprimer le rapport "${rapport.titre}" ? Cette action est irréversible.'),
+        actionsAlignment: MainAxisAlignment.center,
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
@@ -552,1044 +1449,45 @@ class _RapportsScreenState extends ConsumerState<RapportsScreen> {
                 ),
               );
             },
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.error,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
             child: Text('Supprimer'),
           ),
         ],
       ),
     );
   }
-
-  Widget _buildHeader() {
-    return Container(
-      padding: EdgeInsets.all(16),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(
-            'Année: $anneeSelectionnee',
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          Row(
-            children: [
-              IconButton(
-                icon: Icon(Icons.arrow_back_ios),
-                onPressed: () => setState(() => anneeSelectionnee--),
-              ),
-              IconButton(
-                icon: Icon(Icons.arrow_forward_ios),
-                onPressed: () => setState(() => anneeSelectionnee++),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTypeSelector() {
-    return Container(
-      padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
-            FilterChip(
-              label: Text('Global'),
-              selected: _typeRapport == 'global',
-              onSelected: (selected) => setState(() => _typeRapport = 'global'),
-            ),
-            SizedBox(width: 8),
-            FilterChip(
-              label: Text('Cotisations'),
-              selected: _typeRapport == 'cotisations',
-              onSelected: (selected) => setState(() => _typeRapport = 'cotisations'),
-            ),
-            SizedBox(width: 8),
-            FilterChip(
-              label: Text('Paiements'),
-              selected: _typeRapport == 'paiements',
-              onSelected: (selected) => setState(() => _typeRapport = 'paiements'),
-            ),
-            SizedBox(width: 8),
-            FilterChip(
-              label: Text('Bénéfices'),
-              selected: _typeRapport == 'benefices',
-              onSelected: (selected) => setState(() => _typeRapport = 'benefices'),
-            ),
-            SizedBox(width: 8),
-            FilterChip(
-              label: Text('Adhérents'),
-              selected: _typeRapport == 'adherents',
-              onSelected: (selected) => setState(() => _typeRapport = 'adherents'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildRapportContent(List<Adherent> adherents, List<Cotisation> cotisations, List<Paiement> paiements, List<Benefice> benefices) {
-    switch (_typeRapport) {
-      case 'global':
-        return _buildGlobalRapport(adherents, cotisations, paiements, benefices);
-      case 'cotisations':
-        return _buildCotisationsRapport(cotisations, adherents);
-      case 'paiements':
-        return _buildPaiementsRapport(paiements, adherents);
-      case 'benefices':
-        return _buildBeneficesRapport(benefices, adherents);
-      case 'adherents':
-        return _buildAdherentsRapport(adherents);
-      default:
-        return Center(child: Text('Type de rapport non implémenté'));
-    }
-  }
-
-  Widget _buildGlobalRapport(List<Adherent> adherents, List<Cotisation> cotisations, List<Paiement> paiements, List<Benefice> benefices) {
-    final statistiques = CalculService.genererStatistiques(
-      adherents,
-      cotisations,
-      paiements,
-      anneeSelectionnee,
-    );
-
-    return SingleChildScrollView(
-      padding: EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(height: 24),
-          _buildStatistiquesCards(statistiques),
-          SizedBox(height: 24),
-          _buildResumeSection(statistiques),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildStatistiquesCards(Map<String, dynamic> statistiques) {
-    return GridView.count(
-      shrinkWrap: true,
-      physics: NeverScrollableScrollPhysics(),
-      crossAxisCount: 2,
-      mainAxisSpacing: 16,
-      crossAxisSpacing: 16,
-      childAspectRatio: 1.5,
-      children: [
-        Card(
-          child: Padding(
-            padding: EdgeInsets.all(16),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(Icons.people, size: 32, color: Colors.blue),
-                SizedBox(height: 8),
-                Text('${statistiques['nombreAdherents']}'),
-                Text('Adhérents Actifs', style: Theme.of(context).textTheme.bodySmall),
-              ],
-            ),
-          ),
-        ),
-        Card(
-          child: Padding(
-            padding: EdgeInsets.all(16),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(Icons.account_balance, size: 32, color: Colors.green),
-                SizedBox(height: 8),
-                Text('${NumberFormat.currency(locale: 'fr_FR', symbol: 'FCFA').format(statistiques['totalCotisationsAnnee'])}'),
-                Text('Cotisations Annuelles', style: Theme.of(context).textTheme.bodySmall),
-              ],
-            ),
-          ),
-        ),
-        Card(
-          child: Padding(
-            padding: EdgeInsets.all(16),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(Icons.payments, size: 32, color: Colors.orange),
-                SizedBox(height: 8),
-                Text('${NumberFormat.currency(locale: 'fr_FR', symbol: 'FCFA').format(statistiques['totalPayementsAnnee'])}'),
-                Text('Montant Collecté', style: Theme.of(context).textTheme.bodySmall),
-              ],
-            ),
-          ),
-        ),
-        Card(
-          child: Padding(
-            padding: EdgeInsets.all(16),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(Icons.trending_up, size: 32, color: Colors.purple),
-                SizedBox(height: 8),
-                Text('${statistiques['tauxRecouvrement'].toStringAsFixed(1)}%'),
-                Text('Taux Recouvrement', style: Theme.of(context).textTheme.bodySmall),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildResumeSection(Map<String, dynamic> statistiques) {
-    return Card(
-      child: Padding(
-        padding: EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Résumé',
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            SizedBox(height: 16),
-            _buildResumeRow('Adhérents à jour', '${statistiques['adherentsAJour']}'),
-            _buildResumeRow('Adhérents en retard', '${statistiques['adherentsRetard']}'),
-            _buildResumeRow('Montant restant', '${NumberFormat.currency(locale: 'fr_FR', symbol: 'FCFA').format(statistiques['montantRestant'])}'),
-            _buildResumeRow('Performance globale', '${statistiques['tauxRecouvrement'].toStringAsFixed(1)}%', isHighlight: true),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildResumeRow(String label, String value, {bool isHighlight = false}) {
-    return Padding(
-      padding: EdgeInsets.symmetric(vertical: 8),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(label),
-          Text(
-            value,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              fontWeight: isHighlight ? FontWeight.bold : FontWeight.normal,
-              color: isHighlight ? Theme.of(context).colorScheme.primary : null,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildCotisationsRapport(List<Cotisation> cotisations, List<Adherent> adherents) {
-    // Filtrer les cotisations pour l'année sélectionnée
-    final cotisationsAnnee = cotisations.where((c) => c.annee == anneeSelectionnee).toList();
-    
-    // Calculer les statistiques
-    final totalCotisations = cotisationsAnnee.fold<double>(0, (sum, c) => sum + c.montantPaye);
-    final totalAttendu = cotisationsAnnee.fold<double>(0, (sum, c) => sum + c.montantAnnuel);
-    final totalRestant = cotisationsAnnee.fold<double>(0, (sum, c) => sum + c.resteAPayer);
-    final cotisationsSoldees = cotisationsAnnee.where((c) => c.estSoldee).length;
-    final tauxRecouvrement = totalAttendu > 0 ? (totalCotisations / totalAttendu * 100) : 0.0;
-    
-    // Optimisation O(1)
-    final adherentMap = {for (var a in adherents) a.id: a};
-
-    return SingleChildScrollView(
-      padding: EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Cartes de statistiques
-          GridView.count(
-            shrinkWrap: true,
-            physics: NeverScrollableScrollPhysics(),
-            crossAxisCount: 2,
-            mainAxisSpacing: 16,
-            crossAxisSpacing: 16,
-            childAspectRatio: 1.5,
-            children: [
-              Card(
-                child: Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.receipt_long, size: 32, color: Colors.blue),
-                      SizedBox(height: 8),
-                      Text('${cotisationsAnnee.length}', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-                      Text('Cotisations $anneeSelectionnee', style: Theme.of(context).textTheme.bodySmall),
-                    ],
-                  ),
-                ),
-              ),
-              Card(
-                child: Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.check_circle, size: 32, color: Colors.green),
-                      SizedBox(height: 8),
-                      Text('$cotisationsSoldees', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-                      Text('Cotisations soldées', style: Theme.of(context).textTheme.bodySmall),
-                    ],
-                  ),
-                ),
-              ),
-              Card(
-                child: Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.attach_money, size: 32, color: Colors.orange),
-                      SizedBox(height: 8),
-                      Text('${NumberFormat.currency(locale: 'fr_FR', symbol: 'FCFA').format(totalCotisations)}', 
-                           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                      Text('Montant collecté', style: Theme.of(context).textTheme.bodySmall),
-                    ],
-                  ),
-                ),
-              ),
-              Card(
-                child: Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.trending_up, size: 32, color: Colors.purple),
-                      SizedBox(height: 8),
-                      Text('${tauxRecouvrement.toStringAsFixed(1)}%', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-                      Text('Taux recouvrement', style: Theme.of(context).textTheme.bodySmall),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-          
-          SizedBox(height: 24),
-          
-          // Résumé détaillé
-          Card(
-            child: Padding(
-              padding: EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Résumé financier $anneeSelectionnee', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                  SizedBox(height: 16),
-                  _buildResumeRow('Total attendu', NumberFormat.currency(locale: 'fr_FR', symbol: 'FCFA').format(totalAttendu)),
-                  _buildResumeRow('Montant collecté', NumberFormat.currency(locale: 'fr_FR', symbol: 'FCFA').format(totalCotisations), isHighlight: true),
-                  _buildResumeRow('Reste à collecter', NumberFormat.currency(locale: 'fr_FR', symbol: 'FCFA').format(totalRestant)),
-                  _buildResumeRow('Taux de recouvrement', '${tauxRecouvrement.toStringAsFixed(1)}%', isHighlight: true),
-                ],
-              ),
-            ),
-          ),
-          
-          SizedBox(height: 24),
-          
-          // Liste des cotisations détaillées
-          Text('Détail des cotisations', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-          SizedBox(height: 16),
-          ListView.builder(
-            shrinkWrap: true,
-            physics: NeverScrollableScrollPhysics(),
-            itemCount: cotisationsAnnee.length,
-            itemBuilder: (context, index) {
-              final cotisation = cotisationsAnnee[index];
-              final adherent = adherentMap[cotisation.adherentId] ?? Adherent(nom: 'Inconnu', prenom: '', telephone: '');
-              
-              return Card(
-                margin: EdgeInsets.only(bottom: 8),
-                child: ListTile(
-                  leading: CircleAvatar(
-                    child: Icon(Icons.person, color: Colors.white),
-                    backgroundColor: cotisation.estSoldee ? Colors.green : Colors.orange,
-                  ),
-                  title: Text(adherent.nomComplet),
-                  subtitle: Text('Année ${cotisation.annee}'),
-                  trailing: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text('${NumberFormat.currency(locale: 'fr_FR', symbol: 'FCFA').format(cotisation.montantPaye)}', 
-                           style: TextStyle(fontWeight: FontWeight.bold)),
-                      Text('${cotisation.pourcentagePaye.toStringAsFixed(1)}%', 
-                           style: TextStyle(fontSize: 12, color: Colors.grey)),
-                    ],
-                  ),
-                ),
-              );
-            },
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPaiementsRapport(List<Paiement> paiements, List<Adherent> adherents) {
-    // Filtrer les paiements pour l'année sélectionnée
-    final paiementsAnnee = paiements.where((p) => p.datePaiement.year == anneeSelectionnee).toList();
-    
-    // Calculer les statistiques
-    final totalPaiements = paiementsAnnee.fold<double>(0, (sum, p) => sum + p.montantVerse);
-    final nombrePaiements = paiementsAnnee.length;
-    final montantMoyen = nombrePaiements > 0 ? totalPaiements / nombrePaiements : 0.0;
-    
-    // Grouper par mois
-    final Map<int, double> paiementsParMois = {};
-    for (var paiement in paiementsAnnee) {
-      final mois = paiement.datePaiement.month;
-      paiementsParMois[mois] = (paiementsParMois[mois] ?? 0) + paiement.montantVerse;
-    }
-    
-    // Grouper par adhérent
-    final Map<String, double> paiementsParAdherent = {};
-    for (var paiement in paiementsAnnee) {
-      paiementsParAdherent[paiement.adherentId] = (paiementsParAdherent[paiement.adherentId] ?? 0) + paiement.montantVerse;
-    }
-
-    return SingleChildScrollView(
-      padding: EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Cartes de statistiques
-          GridView.count(
-            shrinkWrap: true,
-            physics: NeverScrollableScrollPhysics(),
-            crossAxisCount: 2,
-            mainAxisSpacing: 16,
-            crossAxisSpacing: 16,
-            childAspectRatio: 1.5,
-            children: [
-              Card(
-                child: Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.payment, size: 32, color: Colors.green),
-                      SizedBox(height: 8),
-                      Text('$nombrePaiements', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-                      Text('Paiements $anneeSelectionnee', style: Theme.of(context).textTheme.bodySmall),
-                    ],
-                  ),
-                ),
-              ),
-              Card(
-                child: Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.account_balance_wallet, size: 32, color: Colors.blue),
-                      SizedBox(height: 8),
-                      Text('${NumberFormat.currency(locale: 'fr_FR', symbol: 'FCFA').format(totalPaiements)}', 
-                           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                      Text('Total collecté', style: Theme.of(context).textTheme.bodySmall),
-                    ],
-                  ),
-                ),
-              ),
-              Card(
-                child: Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.calculate, size: 32, color: Colors.orange),
-                      SizedBox(height: 8),
-                      Text('${NumberFormat.currency(locale: 'fr_FR', symbol: 'FCFA').format(montantMoyen)}', 
-                           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                      Text('Moyenne/paiement', style: Theme.of(context).textTheme.bodySmall),
-                    ],
-                  ),
-                ),
-              ),
-              Card(
-                child: Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.people, size: 32, color: Colors.purple),
-                      SizedBox(height: 8),
-                      Text('${paiementsParAdherent.keys.length}', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-                      Text('Adhérents actifs', style: Theme.of(context).textTheme.bodySmall),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-          
-          SizedBox(height: 24),
-          
-          // Paiements par mois
-          Card(
-            child: Padding(
-              padding: EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Paiements par mois', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                  SizedBox(height: 16),
-                  ...List.generate(12, (index) {
-                    final mois = index + 1;
-                    final montant = paiementsParMois[mois] ?? 0.0;
-                    final nomsMois = ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Août', 'Sep', 'Oct', 'Nov', 'Déc'];
-                    
-                    return _buildResumeRow(
-                      nomsMois[index],
-                      NumberFormat.currency(locale: 'fr_FR', symbol: 'FCFA').format(montant),
-                      isHighlight: montant > 0,
-                    );
-                  }),
-                ],
-              ),
-            ),
-          ),
-          
-          SizedBox(height: 24),
-          
-          // Top adhérents
-          Text('Top adhérents par montant', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-          SizedBox(height: 16),
-          ...(() {
-            final sortedEntries = paiementsParAdherent.entries.toList();
-            sortedEntries.sort((a, b) => b.value.compareTo(a.value));
-            
-            return sortedEntries.take(10).map((entry) {
-              final adherent = adherents.firstWhere(
-                (a) => a.id == entry.key,
-                orElse: () => Adherent(nom: 'Inconnu', prenom: '', telephone: ''),
-              );
-              
-              return Card(
-                margin: EdgeInsets.only(bottom: 8),
-                child: ListTile(
-                  leading: CircleAvatar(
-                    child: Icon(Icons.person, color: Colors.white),
-                    backgroundColor: Colors.blue,
-                  ),
-                  title: Text(adherent.nomComplet),
-                  trailing: Text(
-                    NumberFormat.currency(locale: 'fr_FR', symbol: 'FCFA').format(entry.value),
-                    style: TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                ),
-              );
-            }).toList();
-          })(),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildBeneficesRapport(List<Benefice> benefices, List<Adherent> adherents) {
-    // Filtrer les bénéfices pour l'année sélectionnée
-    final beneficesAnnee = benefices.where((b) => b.annee == anneeSelectionnee).toList();
-    
-    // Calculer les statistiques
-    final totalBenefices = beneficesAnnee.fold<double>(0, (sum, b) => sum + b.montantTotal);
-    final nombreBenefices = beneficesAnnee.length;
-    final beneficesDistribues = beneficesAnnee.where((b) => b.estDistribue).length;
-    final beneficesNonDistribues = nombreBenefices - beneficesDistribues;
-    final montantMoyen = nombreBenefices > 0 ? totalBenefices / nombreBenefices : 0.0;
-
-    return SingleChildScrollView(
-      padding: EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Cartes de statistiques
-          GridView.count(
-            shrinkWrap: true,
-            physics: NeverScrollableScrollPhysics(),
-            crossAxisCount: 2,
-            mainAxisSpacing: 16,
-            crossAxisSpacing: 16,
-            childAspectRatio: 1.5,
-            children: [
-              Card(
-                child: Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.card_giftcard, size: 32, color: Colors.green),
-                      SizedBox(height: 8),
-                      Text('$nombreBenefices', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-                      Text('Bénéfices $anneeSelectionnee', style: Theme.of(context).textTheme.bodySmall),
-                    ],
-                  ),
-                ),
-              ),
-              Card(
-                child: Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.attach_money, size: 32, color: Colors.blue),
-                      SizedBox(height: 8),
-                      Text('${NumberFormat.currency(locale: 'fr_FR', symbol: 'FCFA').format(totalBenefices)}', 
-                           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                      Text('Total bénéfices', style: Theme.of(context).textTheme.bodySmall),
-                    ],
-                  ),
-                ),
-              ),
-              Card(
-                child: Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.check_circle, size: 32, color: Colors.orange),
-                      SizedBox(height: 8),
-                      Text('$beneficesDistribues', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-                      Text('Bénéfices distribués', style: Theme.of(context).textTheme.bodySmall),
-                    ],
-                  ),
-                ),
-              ),
-              Card(
-                child: Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.pending, size: 32, color: Colors.red),
-                      SizedBox(height: 8),
-                      Text('$beneficesNonDistribues', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-                      Text('En attente', style: Theme.of(context).textTheme.bodySmall),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-          
-          SizedBox(height: 24),
-          
-          // Résumé détaillé
-          Card(
-            child: Padding(
-              padding: EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Résumé des bénéfices $anneeSelectionnee', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                  SizedBox(height: 16),
-                  _buildResumeRow('Nombre total de bénéfices', '$nombreBenefices'),
-                  _buildResumeRow('Montant total', NumberFormat.currency(locale: 'fr_FR', symbol: 'FCFA').format(totalBenefices), isHighlight: true),
-                  _buildResumeRow('Moyenne par bénéfice', NumberFormat.currency(locale: 'fr_FR', symbol: 'FCFA').format(montantMoyen)),
-                  _buildResumeRow('Bénéfices distribués', '$beneficesDistribues / $nombreBenefices'),
-                  _buildResumeRow('Taux de distribution', nombreBenefices > 0 ? '${(beneficesDistribues / nombreBenefices * 100).toStringAsFixed(1)}%' : '0%'),
-                ],
-              ),
-            ),
-          ),
-          
-          SizedBox(height: 24),
-          
-          // Liste des bénéfices détaillés
-          Text('Détail des bénéfices', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-          SizedBox(height: 16),
-          ListView.builder(
-            shrinkWrap: true,
-            physics: NeverScrollableScrollPhysics(),
-            itemCount: beneficesAnnee.length,
-            itemBuilder: (context, index) {
-              final benefice = beneficesAnnee[index];
-              
-              return Card(
-                margin: EdgeInsets.only(bottom: 8),
-                child: ListTile(
-                  leading: CircleAvatar(
-                    child: Icon(Icons.card_giftcard, color: Colors.white),
-                    backgroundColor: benefice.estDistribue ? Colors.green : Colors.orange,
-                  ),
-                  title: Text('Bénéfice ${benefice.annee}'),
-                  subtitle: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (benefice.description.isNotEmpty) Text(benefice.description),
-                      Text('Distribution: ${DateFormat('dd MMM yyyy').format(benefice.dateDistribution)}'),
-                    ],
-                  ),
-                  trailing: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text('${NumberFormat.currency(locale: 'fr_FR', symbol: 'FCFA').format(benefice.montantTotal)}', 
-                           style: TextStyle(fontWeight: FontWeight.bold)),
-                      Text(
-                        benefice.estDistribue ? 'Distribué' : 'En attente',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: benefice.estDistribue ? Colors.green : Colors.orange,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            },
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildAdherentsRapport(List<Adherent> adherents) {
-    // Calculer les statistiques
-    final totalAdherents = adherents.length;
-    final adherentsActifs = adherents.where((a) => a.estActif).length;
-    final adherentsInactifs = totalAdherents - adherentsActifs;
-    
-    // Calculer les statistiques par année d'adhésion
-    final Map<int, int> adherentsParAnnee = {};
-    for (var adherent in adherents) {
-      final annee = adherent.dateAdhesion.year;
-      adherentsParAnnee[annee] = (adherentsParAnnee[annee] ?? 0) + 1;
-    }
-    
-    // Calculer la contribution totale attendue
-    final contributionTotale = adherents.fold<double>(0, (sum, a) => sum + a.montantAnnuelContribution);
-    final contributionMoyenne = totalAdherents > 0 ? contributionTotale / totalAdherents : 0.0;
-
-    return SingleChildScrollView(
-      padding: EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Cartes de statistiques
-          GridView.count(
-            shrinkWrap: true,
-            physics: NeverScrollableScrollPhysics(),
-            crossAxisCount: 2,
-            mainAxisSpacing: 16,
-            crossAxisSpacing: 16,
-            childAspectRatio: 1.5,
-            children: [
-              Card(
-                child: Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.people, size: 32, color: Colors.blue),
-                      SizedBox(height: 8),
-                      Text('$totalAdherents', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-                      Text('Total adhérents', style: Theme.of(context).textTheme.bodySmall),
-                    ],
-                  ),
-                ),
-              ),
-              Card(
-                child: Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.check_circle, size: 32, color: Colors.green),
-                      SizedBox(height: 8),
-                      Text('$adherentsActifs', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-                      Text('Adhérents actifs', style: Theme.of(context).textTheme.bodySmall),
-                    ],
-                  ),
-                ),
-              ),
-              Card(
-                child: Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.money, size: 32, color: Colors.orange),
-                      SizedBox(height: 8),
-                      Text('${NumberFormat.currency(locale: 'fr_FR', symbol: 'FCFA').format(contributionTotale)}', 
-                           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                      Text('Contributions annuelles', style: Theme.of(context).textTheme.bodySmall),
-                    ],
-                  ),
-                ),
-              ),
-              Card(
-                child: Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.calculate, size: 32, color: Colors.purple),
-                      SizedBox(height: 8),
-                      Text('${NumberFormat.currency(locale: 'fr_FR', symbol: 'FCFA').format(contributionMoyenne)}', 
-                           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                      Text('Contribution moyenne', style: Theme.of(context).textTheme.bodySmall),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-          
-          SizedBox(height: 24),
-          
-          // Résumé détaillé
-          Card(
-            child: Padding(
-              padding: EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Résumé des adhérents', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                  SizedBox(height: 16),
-                  _buildResumeRow('Total adhérents', '$totalAdherents'),
-                  _buildResumeRow('Adhérents actifs', '$adherentsActifs', isHighlight: true),
-                  _buildResumeRow('Adhérents inactifs', '$adherentsInactifs'),
-                  _buildResumeRow('Taux d\'activité', totalAdherents > 0 ? '${(adherentsActifs / totalAdherents * 100).toStringAsFixed(1)}%' : '0%'),
-                  _buildResumeRow('Contribution totale', NumberFormat.currency(locale: 'fr_FR', symbol: 'FCFA').format(contributionTotale)),
-                ],
-              ),
-            ),
-          ),
-          
-          SizedBox(height: 24),
-          
-          // Adhérents par année d'adhésion
-          Card(
-            child: Padding(
-              padding: EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Adhérents par année d\'adhésion', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                  SizedBox(height: 16),
-                  ...(() {
-                    final entries = adherentsParAnnee.entries.toList();
-                    entries.sort((a, b) => b.key.compareTo(a.key));
-                    return entries.map((entry) => _buildResumeRow(
-                      'Année ${entry.key}',
-                      '${entry.value} adhérent${entry.value > 1 ? 's' : ''}',
-                      isHighlight: entry.key == DateTime.now().year,
-                    )).toList();
-                  })(),
-                ],
-              ),
-            ),
-          ),
-          
-          SizedBox(height: 24),
-          
-          // Liste des adhérents détaillée
-          Text('Liste des adhérents', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-          SizedBox(height: 16),
-          ListView.builder(
-            shrinkWrap: true,
-            physics: NeverScrollableScrollPhysics(),
-            itemCount: adherents.length,
-            itemBuilder: (context, index) {
-              final adherent = adherents[index];
-              
-              return Card(
-                margin: EdgeInsets.only(bottom: 8),
-                child: ListTile(
-                  leading: CircleAvatar(
-                    child: Icon(Icons.person, color: Colors.white),
-                    backgroundColor: adherent.estActif ? Colors.green : Colors.grey,
-                  ),
-                  title: Text(adherent.nomComplet),
-                  subtitle: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Téléphone: ${adherent.telephone}'),
-                      Text('Adhésion: ${DateFormat('dd MMM yyyy').format(adherent.dateAdhesion)}'),
-                      if (adherent.email.isNotEmpty) Text('Email: ${adherent.email}'),
-                    ],
-                  ),
-                  trailing: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text('${NumberFormat.currency(locale: 'fr_FR', symbol: 'FCFA').format(adherent.montantAnnuelContribution)}', 
-                           style: TextStyle(fontWeight: FontWeight.bold)),
-                      Text(
-                        adherent.estActif ? 'Actif' : 'Inactif',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: adherent.estActif ? Colors.green : Colors.grey,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            },
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _refreshData() async {
-    // Implémenter le rafraîchissement des données
-  }
-
-  Future<void> _exporterRapport(BuildContext context) async {
-    try {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Exportation du rapport - Fonctionnalité à implémenter')),
-      );
-    } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Erreur lors de l\'export: $e')),
-      );
-    }
-  }
 }
 
-class FilterDialog extends StatefulWidget {
-  final TypeRapport? typeFiltre;
-  final String? adherentFiltre;
-  final DateTime? dateDebutFiltre;
-  final DateTime? dateFinFiltre;
-  final Function(TypeRapport?, String?, DateTime?, DateTime?) onApply;
-
-  const FilterDialog({
-    Key? key,
-    this.typeFiltre,
-    this.adherentFiltre,
-    this.dateDebutFiltre,
-    this.dateFinFiltre,
-    required this.onApply,
-  }) : super(key: key);
-
+// =====================================================================
+// FORMULAIRE : Générer un rapport
+// =====================================================================
+class _GenerateRapportForm extends ConsumerStatefulWidget {
   @override
-  State<FilterDialog> createState() => _FilterDialogState();
+  ConsumerState<_GenerateRapportForm> createState() =>
+      _GenerateRapportFormState();
 }
 
-class _FilterDialogState extends State<FilterDialog> {
-  TypeRapport? _selectedType;
-  String? _selectedAdherent;
-  DateTime? _dateDebut;
-  DateTime? _dateFin;
+class _GenerateRapportFormState extends ConsumerState<_GenerateRapportForm> {
+  static const String _tousAdherentsValue = '__tous_les_adherents__';
 
-  @override
-  void initState() {
-    super.initState();
-    _selectedType = widget.typeFiltre;
-    _selectedAdherent = widget.adherentFiltre;
-    _dateDebut = widget.dateDebutFiltre;
-    _dateFin = widget.dateFinFiltre;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text('Filtrer les rapports'),
-      content: SizedBox(
-        width: double.maxFinite,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            DropdownButtonFormField<TypeRapport>(
-              value: _selectedType,
-              decoration: InputDecoration(
-                labelText: 'Type de rapport',
-                prefixIcon: Icon(Icons.category),
-              ),
-              items: TypeRapport.values.map((type) {
-                return DropdownMenuItem<TypeRapport>(
-                  value: type,
-                  child: Text(type.toString().split('.').last),
-                );
-              }).toList(),
-              onChanged: (value) => setState(() => _selectedType = value),
-            ),
-            SizedBox(height: 16),
-            ListTile(
-              title: Text('Période'),
-              subtitle: Text(_dateDebut != null && _dateFin != null
-                  ? '${DateFormat('dd/MM/yyyy').format(_dateDebut!)} - ${DateFormat('dd/MM/yyyy').format(_dateFin!)}'
-                  : 'Sélectionner une période'),
-              trailing: Icon(Icons.calendar_today),
-              onTap: _selectDateRange,
-            ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () {
-            setState(() {
-              _selectedType = null;
-              _selectedAdherent = null;
-              _dateDebut = null;
-              _dateFin = null;
-            });
-          },
-          child: Text('Effacer'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text('Annuler'),
-        ),
-        ElevatedButton(
-          onPressed: () {
-            widget.onApply(_selectedType, _selectedAdherent, _dateDebut, _dateFin);
-            Navigator.pop(context);
-          },
-          child: Text('Appliquer'),
-        ),
-      ],
-    );
-  }
-
-  Future<void> _selectDateRange() async {
-    final DateTimeRange? picked = await showDateRangePicker(
-      context: context,
-      firstDate: DateTime(2020),
-      lastDate: DateTime.now().add(Duration(days: 365)),
-    );
-
-    if (picked != null) {
-      setState(() {
-        _dateDebut = picked.start;
-        _dateFin = picked.end;
-      });
-    }
-  }
-}
-
-class GenerateRapportDialog extends ConsumerStatefulWidget {
-  @override
-  ConsumerState<GenerateRapportDialog> createState() => _GenerateRapportDialogState();
-}
-
-class _GenerateRapportDialogState extends ConsumerState<GenerateRapportDialog> {
   final _formKey = GlobalKey<FormState>();
   final _titreController = TextEditingController();
   final _descriptionController = TextEditingController();
   final _dateDebutController = TextEditingController();
   final _dateFinController = TextEditingController();
-  
+
   TypeRapport _selectedType = TypeRapport.global;
   String? _selectedAdherentId;
-  List<Adherent> _adherents = [];
   bool _isLoading = false;
 
   @override
   void initState() {
     super.initState();
-    _loadAdherents();
-    _dateDebutController.text = DateFormat('dd/MM/yyyy').format(DateTime(DateTime.now().year, 1, 1));
+    _dateDebutController.text =
+        DateFormat('dd/MM/yyyy').format(DateTime(DateTime.now().year, 1, 1));
     _dateFinController.text = DateFormat('dd/MM/yyyy').format(DateTime.now());
   }
 
@@ -1602,158 +1500,171 @@ class _GenerateRapportDialogState extends ConsumerState<GenerateRapportDialog> {
     super.dispose();
   }
 
-  Future<void> _loadAdherents() async {
-    final adherentsAsync = ref.read(adherentProvider);
-    if (adherentsAsync.hasValue) {
-      setState(() {
-        _adherents = adherentsAsync.value!;
-      });
+  String _typeLabel(TypeRapport type) {
+    switch (type) {
+      case TypeRapport.cotisations:
+        return 'Cotisations';
+      case TypeRapport.benefices:
+        return 'Bénéfices';
+      case TypeRapport.global:
+        return 'Global';
+      case TypeRapport.adherent:
+        return 'Adhérent';
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text('Générer un rapport'),
-      content: SizedBox(
-        width: double.maxFinite,
-        child: SingleChildScrollView(
-          child: Form(
-            key: _formKey,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DropdownButtonFormField<TypeRapport>(
-                  value: _selectedType,
-                  decoration: InputDecoration(
-                    labelText: 'Type de rapport *',
-                    prefixIcon: Icon(Icons.category),
+    final adherentsAsync = ref.watch(adherentProvider);
+    final adherents = adherentsAsync.value ?? [];
+
+    return Form(
+      key: _formKey,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          DropdownButtonFormField<TypeRapport>(
+            value: _selectedType,
+            decoration: InputDecoration(
+              labelText: 'Type de rapport *',
+              prefixIcon: Icon(Icons.category_rounded),
+            ),
+            items: TypeRapport.values
+                .map((type) => DropdownMenuItem(
+                    value: type, child: Text(_typeLabel(type))))
+                .toList(),
+            onChanged: (value) => setState(() {
+              _selectedType = value!;
+              // Évite qu'un choix "Tous les adhérents" (ou un adhérent précis)
+              // reste appliqué par erreur après un changement de type.
+              _selectedAdherentId = null;
+            }),
+          ),
+          SizedBox(height: 16),
+          if (_selectedType == TypeRapport.adherent) ...[
+            DropdownButtonFormField<String>(
+              value: _selectedAdherentId,
+              isExpanded: true,
+              decoration: InputDecoration(
+                labelText: 'Adhérent *',
+                prefixIcon: Icon(Icons.person_rounded),
+              ),
+              items: [
+                DropdownMenuItem(
+                  value: _tousAdherentsValue,
+                  child: Text(
+                    'Tous les adhérents',
+                    style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.primary),
                   ),
-                  items: TypeRapport.values.map((type) {
-                    return DropdownMenuItem<TypeRapport>(
-                      value: type,
-                      child: Text(type.toString().split('.').last),
-                    );
-                  }).toList(),
-                  onChanged: (value) => setState(() => _selectedType = value!),
                 ),
-                SizedBox(height: 16),
-                
-                if (_selectedType == TypeRapport.adherent) ...[
-                  DropdownButtonFormField<String>(
-                    value: _selectedAdherentId,
-                    decoration: InputDecoration(
-                      labelText: 'Adhérent *',
-                      prefixIcon: Icon(Icons.person),
-                    ),
-                    items: _adherents.map((adherent) {
-                      return DropdownMenuItem<String>(
-                        value: adherent.id,
-                        child: Text(adherent.nomComplet),
-                      );
-                    }).toList(),
-                    onChanged: (value) => setState(() => _selectedAdherentId = value),
-                    validator: (value) => value == null ? 'Veuillez sélectionner un adhérent' : null,
-                  ),
-                  SizedBox(height: 16),
-                ],
-                
-                TextFormField(
-                  controller: _titreController,
-                  decoration: InputDecoration(
-                    labelText: 'Titre du rapport',
-                    prefixIcon: Icon(Icons.title),
-                  ),
-                  validator: (value) => value?.isEmpty == true ? 'Champ obligatoire' : null,
-                ),
-                SizedBox(height: 16),
-                
-                TextFormField(
-                  controller: _descriptionController,
-                  decoration: InputDecoration(
-                    labelText: 'Description',
-                    prefixIcon: Icon(Icons.description),
-                  ),
-                  maxLines: 3,
-                ),
-                SizedBox(height: 16),
-                
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextFormField(
-                        controller: _dateDebutController,
-                        decoration: InputDecoration(
-                          labelText: 'Date de début *',
-                          prefixIcon: Icon(Icons.calendar_today),
-                        ),
-                        readOnly: true,
-                        onTap: _selectDateDebut,
-                        validator: (value) => value?.isEmpty == true ? 'Champ obligatoire' : null,
-                      ),
-                    ),
-                    SizedBox(width: 16),
-                    Expanded(
-                      child: TextFormField(
-                        controller: _dateFinController,
-                        decoration: InputDecoration(
-                          labelText: 'Date de fin *',
-                          prefixIcon: Icon(Icons.calendar_today),
-                        ),
-                        readOnly: true,
-                        onTap: _selectDateFin,
-                        validator: (value) => value?.isEmpty == true ? 'Champ obligatoire' : null,
-                      ),
-                    ),
-                  ],
-                ),
+                ...adherents.map((a) => DropdownMenuItem(
+                    value: a.id, child: Text(a.nomComplet))),
               ],
+              onChanged: (value) => setState(() => _selectedAdherentId = value),
+              validator: (value) =>
+                  value == null ? 'Veuillez sélectionner un adhérent' : null,
+            ),
+            SizedBox(height: 16),
+          ],
+          TextFormField(
+            controller: _titreController,
+            decoration: InputDecoration(
+              labelText: 'Titre du rapport',
+              prefixIcon: Icon(Icons.title_rounded),
             ),
           ),
-        ),
+          SizedBox(height: 16),
+          TextFormField(
+            controller: _descriptionController,
+            decoration: InputDecoration(
+              labelText: 'Description',
+              prefixIcon: Icon(Icons.description_rounded),
+            ),
+            maxLines: 3,
+          ),
+          SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: TextFormField(
+                  controller: _dateDebutController,
+                  decoration: InputDecoration(
+                    labelText: 'Date de début *',
+                    prefixIcon: Icon(Icons.calendar_today_rounded),
+                  ),
+                  readOnly: true,
+                  onTap: _selectDateDebut,
+                  validator: (value) =>
+                      value?.isEmpty == true ? 'Champ obligatoire' : null,
+                ),
+              ),
+              SizedBox(width: 16),
+              Expanded(
+                child: TextFormField(
+                  controller: _dateFinController,
+                  decoration: InputDecoration(
+                    labelText: 'Date de fin *',
+                    prefixIcon: Icon(Icons.calendar_today_rounded),
+                  ),
+                  readOnly: true,
+                  onTap: _selectDateFin,
+                  validator: (value) =>
+                      value?.isEmpty == true ? 'Champ obligatoire' : null,
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: 24),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton(
+              onPressed: _isLoading ? null : _generateRapport,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+                padding: EdgeInsets.symmetric(vertical: 14),
+                shape:
+                    RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              ),
+              child: _isLoading
+                  ? SizedBox(
+                      width: 20,
+                      height: 20,
+                      child:
+                          CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    )
+                  : Text('Générer le rapport',
+                      style: TextStyle(fontWeight: FontWeight.w600)),
+            ),
+          ),
+          SizedBox(height: 8),
+        ],
       ),
-      actions: [
-        TextButton(
-          onPressed: _isLoading ? null : () => Navigator.pop(context),
-          child: Text('Annuler'),
-        ),
-        ElevatedButton(
-          onPressed: _isLoading ? null : _generateRapport,
-          child: _isLoading 
-              ? SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : Text('Générer'),
-        ),
-      ],
     );
   }
 
   Future<void> _selectDateDebut() async {
-    final DateTime? picked = await showDatePicker(
+    final picked = await showDatePicker(
       context: context,
       initialDate: DateTime.tryParse(_dateDebutController.text) ?? DateTime.now(),
       firstDate: DateTime(2020),
       lastDate: DateTime.now().add(Duration(days: 365)),
     );
-
     if (picked != null) {
-      _dateDebutController.text = DateFormat('dd/MM/yyyy').format(picked);
+      setState(() => _dateDebutController.text = DateFormat('dd/MM/yyyy').format(picked));
     }
   }
 
   Future<void> _selectDateFin() async {
-    final DateTime? picked = await showDatePicker(
+    final picked = await showDatePicker(
       context: context,
       initialDate: DateTime.tryParse(_dateFinController.text) ?? DateTime.now(),
       firstDate: DateTime(2020),
       lastDate: DateTime.now().add(Duration(days: 365)),
     );
-
     if (picked != null) {
-      _dateFinController.text = DateFormat('dd/MM/yyyy').format(picked);
+      setState(() => _dateFinController.text = DateFormat('dd/MM/yyyy').format(picked));
     }
   }
 
@@ -1768,436 +1679,286 @@ class _GenerateRapportDialogState extends ConsumerState<GenerateRapportDialog> {
       final titre = _titreController.text.trim();
       final description = _descriptionController.text.trim();
 
-      Rapport rapport;
-
       switch (_selectedType) {
         case TypeRapport.cotisations:
-          rapport = await ref.read(rapportProvider.notifier).genererRapportCotisations(
-            dateDebut: dateDebut,
-            dateFin: dateFin,
-            adherentId: _selectedAdherentId,
-            titre: titre.isNotEmpty ? titre : 'Rapport des cotisations',
-            description: description,
-          );
+          await ref.read(rapportProvider.notifier).genererRapportCotisations(
+                dateDebut: dateDebut,
+                dateFin: dateFin,
+                adherentId: _selectedAdherentId,
+                titre: titre.isNotEmpty ? titre : 'Rapport des cotisations',
+                description: description,
+              );
           break;
         case TypeRapport.benefices:
-          rapport = await ref.read(rapportProvider.notifier).genererRapportBenefices(
-            dateDebut: dateDebut,
-            dateFin: dateFin,
-            titre: titre.isNotEmpty ? titre : 'Rapport des bénéfices',
-            description: description,
-          );
+          await ref.read(rapportProvider.notifier).genererRapportBenefices(
+                dateDebut: dateDebut,
+                dateFin: dateFin,
+                titre: titre.isNotEmpty ? titre : 'Rapport des bénéfices',
+                description: description,
+              );
           break;
         case TypeRapport.global:
-          rapport = await ref.read(rapportProvider.notifier).genererRapportGlobal(
-            dateDebut: dateDebut,
-            dateFin: dateFin,
-            adherentId: _selectedAdherentId,
-            titre: titre.isNotEmpty ? titre : 'Rapport global',
-            description: description,
-          );
+          await ref.read(rapportProvider.notifier).genererRapportGlobal(
+                dateDebut: dateDebut,
+                dateFin: dateFin,
+                adherentId: _selectedAdherentId,
+                titre: titre.isNotEmpty ? titre : 'Rapport global',
+                description: description,
+              );
           break;
         case TypeRapport.adherent:
           if (_selectedAdherentId == null) {
             throw Exception('Veuillez sélectionner un adhérent');
           }
-          rapport = await ref.read(rapportProvider.notifier).genererRapportAdherent(
-            adherentId: _selectedAdherentId!,
-            dateDebut: dateDebut,
-            dateFin: dateFin,
-            titre: titre.isNotEmpty ? titre : 'Rapport adhérent',
-            description: description,
-          );
+          if (_selectedAdherentId == _tousAdherentsValue) {
+            // "Tous les adhérents" : même rapport agrégé que le type Cotisations,
+            // simplement accessible depuis le sélecteur Adhérent.
+            await ref.read(rapportProvider.notifier).genererRapportCotisations(
+                  dateDebut: dateDebut,
+                  dateFin: dateFin,
+                  adherentId: null,
+                  titre: titre.isNotEmpty ? titre : 'Rapport de tous les adhérents',
+                  description: description,
+                );
+            break;
+          }
+          await ref.read(rapportProvider.notifier).genererRapportAdherent(
+                adherentId: _selectedAdherentId!,
+                dateDebut: dateDebut,
+                dateFin: dateFin,
+                titre: titre.isNotEmpty ? titre : 'Rapport adhérent',
+                description: description,
+              );
           break;
       }
 
-      Navigator.pop(context);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Rapport généré avec succès!'),
-          backgroundColor: Colors.green,
-        ),
-      );
-    } catch (error) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Erreur lors de la génération: $error'),
-          backgroundColor: Colors.red,
-        ),
-      );
-    } finally {
-      setState(() => _isLoading = false);
-    }
-  }
-}
-
-class RapportDetailsDialog extends StatelessWidget {
-  final Rapport rapport;
-  final Adherent? adherent;
-
-  const RapportDetailsDialog({Key? key, required this.rapport, this.adherent}) : super(key: key);
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text(rapport.titre),
-      content: SizedBox(
-        width: double.maxFinite,
-        child: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _buildDetailRow('Type', rapport.typeFormate),
-              _buildDetailRow('Période', rapport.periodeFormate),
-              _buildDetailRow('Date de début', DateFormat('dd/MM/yyyy').format(rapport.dateDebut)),
-              _buildDetailRow('Date de fin', DateFormat('dd/MM/yyyy').format(rapport.dateFin)),
-              if (adherent != null) ...[
-                _buildDetailRow('Adhérent', adherent!.nomComplet),
-                _buildDetailRow('Téléphone', adherent!.telephone),
-              ],
-              _buildDetailRow('Date de génération', DateFormat('dd MMM yyyy à HH:mm').format(rapport.dateGeneration)),
-              if (rapport.description.isNotEmpty) ...[
-                SizedBox(height: 8),
-                Text('Description:', style: TextStyle(fontWeight: FontWeight.bold)),
-                Text(rapport.description),
-              ],
-              SizedBox(height: 16),
-              _buildStatistiquesSection(),
-            ],
-          ),
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text('Fermer'),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildDetailRow(String label, String value) {
-    return Padding(
-      padding: EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 120,
-            child: Text(
-              '$label:',
-              style: TextStyle(fontWeight: FontWeight.bold),
-            ),
-          ),
-          Expanded(child: Text(value)),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildStatistiquesSection() {
-    return Card(
-      child: Padding(
-        padding: EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Statistiques',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-            SizedBox(height: 12),
-            
-            if (rapport.type == TypeRapport.cotisations || rapport.type == TypeRapport.adherent) ...[
-              _buildStatRow('Total cotisations', rapport.totalCotisationsFormate),
-              _buildStatRow('Nombre de cotisations', '${rapport.nombreCotisations}'),
-              if (rapport.type == TypeRapport.adherent && rapport.donnees.containsKey('adherentNom'))
-                _buildStatRow('Adhérent', rapport.donnees['adherentNom']),
-            ],
-            
-            if (rapport.type == TypeRapport.benefices) ...[
-              _buildStatRow('Total bénéfices', rapport.totalBeneficesFormate),
-              _buildStatRow('Nombre de bénéfices', '${rapport.donnees['nombreBenefices'] ?? 0}'),
-            ],
-            
-            if (rapport.type == TypeRapport.global) ...[
-              _buildStatRow('Total cotisations', rapport.totalCotisationsFormate),
-              _buildStatRow('Total bénéfices', rapport.totalBeneficesFormate),
-              _buildStatRow('Solde global', '${(rapport.donnees['solde'] ?? 0).toInt()} FCFA'),
-              _buildStatRow('Nombre d\'adhérents', '${rapport.nombreAdherents}'),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildStatRow(String label, String value) {
-    return Padding(
-      padding: EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(label),
-          Text(
-            value,
-            style: TextStyle(fontWeight: FontWeight.bold),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class EditRapportDialog extends StatefulWidget {
-  final Rapport rapport;
-
-  const EditRapportDialog({Key? key, required this.rapport}) : super(key: key);
-
-  @override
-  State<EditRapportDialog> createState() => _EditRapportDialogState();
-}
-
-class _EditRapportDialogState extends State<EditRapportDialog> {
-  final _formKey = GlobalKey<FormState>();
-  final _titreController = TextEditingController();
-  final _descriptionController = TextEditingController();
-
-  @override
-  void initState() {
-    super.initState();
-    _titreController.text = widget.rapport.titre;
-    _descriptionController.text = widget.rapport.description;
-  }
-
-  @override
-  void dispose() {
-    _titreController.dispose();
-    _descriptionController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text('Modifier le rapport'),
-      content: Form(
-        key: _formKey,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextFormField(
-              controller: _titreController,
-              decoration: InputDecoration(
-                labelText: 'Titre *',
-                prefixIcon: Icon(Icons.title),
-              ),
-              validator: (value) => value?.isEmpty == true ? 'Champ obligatoire' : null,
-            ),
-            SizedBox(height: 16),
-            TextFormField(
-              controller: _descriptionController,
-              decoration: InputDecoration(
-                labelText: 'Description',
-                prefixIcon: Icon(Icons.description),
-              ),
-              maxLines: 3,
-            ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text('Annuler'),
-        ),
-        ElevatedButton(
-          onPressed: _saveRapport,
-          child: Text('Enregistrer'),
-        ),
-      ],
-    );
-  }
-
-  void _saveRapport() {
-    if (_formKey.currentState?.validate() != true) return;
-
-    final updatedRapport = widget.rapport.copyWith(
-      titre: _titreController.text.trim(),
-      description: _descriptionController.text.trim(),
-    );
-
-    // Ici vous devrez appeler le provider pour mettre à jour le rapport
-    Navigator.pop(context);
-  }
-}
-
-class DuplicateRapportDialog extends ConsumerStatefulWidget {
-  final Rapport rapportOriginal;
-
-  const DuplicateRapportDialog({Key? key, required this.rapportOriginal}) : super(key: key);
-
-  @override
-  ConsumerState<DuplicateRapportDialog> createState() => _DuplicateRapportDialogState();
-}
-
-class _DuplicateRapportDialogState extends ConsumerState<DuplicateRapportDialog> {
-  final _formKey = GlobalKey<FormState>();
-  final _titreController = TextEditingController();
-
-  @override
-  void initState() {
-    super.initState();
-    _titreController.text = '${widget.rapportOriginal.titre} (copie)';
-  }
-
-  @override
-  void dispose() {
-    _titreController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text('Dupliquer le rapport'),
-      content: Form(
-        key: _formKey,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text('Ce rapport sera dupliqué avec les mêmes données mais un nouveau titre.'),
-            SizedBox(height: 16),
-            TextFormField(
-              controller: _titreController,
-              decoration: InputDecoration(
-                labelText: 'Titre du nouveau rapport *',
-                prefixIcon: Icon(Icons.title),
-              ),
-              validator: (value) => value?.isEmpty == true ? 'Champ obligatoire' : null,
-            ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text('Annuler'),
-        ),
-        ElevatedButton(
-          onPressed: _duplicateRapport,
-          child: Text('Dupliquer'),
-        ),
-      ],
-    );
-  }
-
-  void _duplicateRapport() {
-    if (_formKey.currentState?.validate() != true) return;
-
-    final duplicatedRapport = widget.rapportOriginal.copyWith(
-      titre: _titreController.text.trim(),
-      dateGeneration: DateTime.now(),
-    );
-
-    // Ici vous devrez appeler le provider pour ajouter le rapport dupliqué
-    Navigator.pop(context);
-  }
-}
-
-class ExportRapportDialog extends ConsumerWidget {
-  final Rapport rapport;
-
-  const ExportRapportDialog({Key? key, required this.rapport}) : super(key: key);
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final adherentsAsync = ref.watch(adherentProvider);
-
-    return AlertDialog(
-      title: Text('Exporter le rapport'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text('Choisissez le format d\'exportation:'),
-          SizedBox(height: 16),
-          ListTile(
-            title: Text('PDF'),
-            subtitle: Text('Format document portable avec mise en forme'),
-            leading: Icon(Icons.picture_as_pdf, color: Colors.red),
-            onTap: () => _export('pdf', context, ref, adherentsAsync),
-          ),
-          ListTile(
-            title: Text('Excel (CSV)'),
-            subtitle: Text('Format tableur pour Microsoft Excel'),
-            leading: Icon(Icons.table_chart, color: Colors.green),
-            onTap: () => _export('csv', context, ref, adherentsAsync),
-          ),
-          ListTile(
-            title: Text('JSON'),
-            subtitle: Text('Format de données structuré pour développeurs'),
-            leading: Icon(Icons.code, color: Colors.blue),
-            onTap: () => _export('json', context, ref, adherentsAsync),
-          ),
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text('Annuler'),
-        ),
-      ],
-    );
-  }
-
-  void _export(String format, BuildContext context, WidgetRef ref, AsyncValue<List<Adherent>> adherentsAsync) async {
-    Navigator.pop(context);
-
-    if (!adherentsAsync.hasValue) {
-      if (context.mounted) {
+      if (mounted) {
+        Navigator.pop(context);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Erreur: données des adhérents non disponibles'),
-            backgroundColor: Colors.red,
+            content: Text('Rapport généré avec succès!'),
+            backgroundColor: Colors.green,
           ),
         );
       }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erreur: $e'), backgroundColor: Colors.red),
+        );
+        setState(() => _isLoading = false);
+      }
+    }
+  }
+}
+
+// =====================================================================
+// FORMULAIRE : Filtrer (adhérent + période)
+// =====================================================================
+class _FilterSheetContent extends ConsumerStatefulWidget {
+  final String? adherentFiltre;
+  final DateTime? dateDebutFiltre;
+  final DateTime? dateFinFiltre;
+  final void Function(String?, DateTime?, DateTime?) onApply;
+
+  const _FilterSheetContent({
+    required this.adherentFiltre,
+    required this.dateDebutFiltre,
+    required this.dateFinFiltre,
+    required this.onApply,
+  });
+
+  @override
+  ConsumerState<_FilterSheetContent> createState() => _FilterSheetContentState();
+}
+
+class _FilterSheetContentState extends ConsumerState<_FilterSheetContent> {
+  String? _adherentId;
+  DateTime? _dateDebut;
+  DateTime? _dateFin;
+
+  @override
+  void initState() {
+    super.initState();
+    _adherentId = widget.adherentFiltre;
+    _dateDebut = widget.dateDebutFiltre;
+    _dateFin = widget.dateFinFiltre;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final adherentsAsync = ref.watch(adherentProvider);
+    final adherents = adherentsAsync.value ?? [];
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        DropdownButtonFormField<String>(
+          value: _adherentId,
+          isExpanded: true,
+          decoration: InputDecoration(
+            labelText: 'Adhérent',
+            prefixIcon: Icon(Icons.person_rounded),
+          ),
+          items: adherents
+              .map((a) => DropdownMenuItem(value: a.id, child: Text(a.nomComplet)))
+              .toList(),
+          onChanged: (value) => setState(() => _adherentId = value),
+        ),
+        SizedBox(height: 16),
+        InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: _selectDateRange,
+          child: InputDecorator(
+            decoration: InputDecoration(
+              labelText: 'Période',
+              prefixIcon: Icon(Icons.calendar_today_rounded),
+            ),
+            child: Text(
+              _dateDebut != null && _dateFin != null
+                  ? '${DateFormat('dd/MM/yyyy').format(_dateDebut!)} - ${DateFormat('dd/MM/yyyy').format(_dateFin!)}'
+                  : 'Sélectionner une période',
+            ),
+          ),
+        ),
+        SizedBox(height: 24),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: () => setState(() {
+                  _adherentId = null;
+                  _dateDebut = null;
+                  _dateFin = null;
+                }),
+                child: Text('Effacer'),
+              ),
+            ),
+            SizedBox(width: 12),
+            Expanded(
+              child: ElevatedButton(
+                onPressed: () {
+                  widget.onApply(_adherentId, _dateDebut, _dateFin);
+                  Navigator.pop(context);
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                ),
+                child: Text('Appliquer'),
+              ),
+            ),
+          ],
+        ),
+        SizedBox(height: 8),
+      ],
+    );
+  }
+
+  Future<void> _selectDateRange() async {
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2020),
+      lastDate: DateTime.now().add(Duration(days: 365)),
+    );
+    if (picked != null) {
+      setState(() {
+        _dateDebut = picked.start;
+        _dateFin = picked.end;
+      });
+    }
+  }
+}
+
+// =====================================================================
+// CONTENU : Exporter
+// =====================================================================
+class _ExportSheetContent extends ConsumerWidget {
+  final Rapport rapport;
+  const _ExportSheetContent({required this.rapport});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: Container(
+            padding: EdgeInsets.all(8),
+            decoration: BoxDecoration(
+                color: Colors.red.withOpacity(0.1), borderRadius: BorderRadius.circular(10)),
+            child: Icon(Icons.picture_as_pdf_rounded, color: Colors.red),
+          ),
+          title: Text('PDF'),
+          subtitle: Text('Afficher le rapport en PDF (impression, partage)'),
+          onTap: () {
+            Navigator.pop(context);
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (context) => RapportPdfViewerScreen(rapport: rapport)),
+            );
+          },
+        ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: Container(
+            padding: EdgeInsets.all(8),
+            decoration: BoxDecoration(
+                color: AppColors.success.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(10)),
+            child: Icon(Icons.table_chart_rounded, color: AppColors.success),
+          ),
+          title: Text('Excel (CSV)'),
+          subtitle: Text('Format tableur pour Microsoft Excel'),
+          onTap: () => _export(context, ref, 'csv'),
+        ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: Container(
+            padding: EdgeInsets.all(8),
+            decoration: BoxDecoration(
+                color: AppColors.primary.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(10)),
+            child: Icon(Icons.code_rounded, color: AppColors.primary),
+          ),
+          title: Text('JSON'),
+          subtitle: Text('Format de données structuré pour développeurs'),
+          onTap: () => _export(context, ref, 'json'),
+        ),
+        SizedBox(height: 8),
+      ],
+    );
+  }
+
+  void _export(BuildContext context, WidgetRef ref, String format) async {
+    Navigator.pop(context);
+
+    final adherentsAsync = ref.read(adherentProvider);
+    if (!adherentsAsync.hasValue) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Erreur: données des adhérents non disponibles'),
+          backgroundColor: Colors.red,
+        ),
+      );
       return;
     }
 
-    // Afficher un indicateur de chargement
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Row(
-            children: [
-              SizedBox(
-                width: 16,
-                height: 16,
-                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-              ),
-              SizedBox(width: 16),
-              Text('Exportation en cours...'),
-            ],
-          ),
-          duration: Duration(seconds: 3),
-          backgroundColor: Colors.blue,
-        ),
-      );
-    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Exportation en cours...'), duration: Duration(seconds: 2)),
+    );
 
     try {
-      await ref.read(rapportProvider.notifier).exporterRapport(
-        rapport, 
-        adherentsAsync.value!, 
-        format: format,
-      );
+      await ref
+          .read(rapportProvider.notifier)
+          .exporterRapport(rapport, adherentsAsync.value!, format: format);
 
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Rapport exporté avec succès en $format.toUpperCase()!'),
+            content: Text('Rapport exporté avec succès en ${format.toUpperCase()}!'),
             backgroundColor: Colors.green,
           ),
         );
@@ -2210,6 +1971,431 @@ class ExportRapportDialog extends ConsumerWidget {
             backgroundColor: Colors.red,
           ),
         );
+      }
+    }
+  }
+}
+
+// =====================================================================
+// CONTENU : Détails du rapport
+// =====================================================================
+class _RapportDetailsContent extends StatelessWidget {
+  final Rapport rapport;
+  final Adherent? adherent;
+
+  const _RapportDetailsContent({required this.rapport, this.adherent});
+
+  @override
+  Widget build(BuildContext context) {
+    final isDarkMode = ThemeService().isDarkMode;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _row(isDarkMode, 'Période', rapport.periodeFormate, Icons.event_repeat_rounded),
+        SizedBox(height: 14),
+        _row(isDarkMode, 'Dates', rapport.periodeTexte, Icons.date_range_rounded),
+        if (adherent != null) ...[
+          SizedBox(height: 14),
+          _row(isDarkMode, 'Adhérent', adherent!.nomComplet, Icons.person_rounded),
+        ],
+        SizedBox(height: 14),
+        _row(
+          isDarkMode,
+          'Généré le',
+          DateFormat('dd MMM yyyy à HH:mm', 'fr').format(rapport.dateGeneration),
+          Icons.access_time_rounded,
+        ),
+        if (rapport.description.isNotEmpty) ...[
+          SizedBox(height: 14),
+          _row(isDarkMode, 'Description', rapport.description, Icons.notes_rounded),
+        ],
+        SizedBox(height: 20),
+        Divider(),
+        SizedBox(height: 8),
+        Text(
+          'Statistiques',
+          style: TextStyle(
+              fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.getTextColor(isDarkMode)),
+        ),
+        SizedBox(height: 12),
+        if (rapport.type == TypeRapport.cotisations || rapport.type == TypeRapport.adherent) ...[
+          _statRow(isDarkMode, 'Total cotisations', rapport.totalCotisationsFormate),
+          _statRow(isDarkMode, 'Nombre de cotisations', '${rapport.nombreCotisations}'),
+        ],
+        if (rapport.type == TypeRapport.benefices) ...[
+          _statRow(isDarkMode, 'Total bénéfices', rapport.totalBeneficesFormate),
+          _statRow(isDarkMode, 'Nombre de bénéfices', '${rapport.donnees['nombreBenefices'] ?? 0}'),
+        ],
+        if (rapport.type == TypeRapport.global) ...[
+          _statRow(isDarkMode, 'Total cotisations', rapport.totalCotisationsFormate),
+          _statRow(isDarkMode, 'Total bénéfices', rapport.totalBeneficesFormate),
+          _statRow(isDarkMode, 'Solde global', '${(rapport.donnees['solde'] ?? 0).toInt()} FCFA'),
+          _statRow(isDarkMode, 'Nombre d\'adhérents', '${rapport.nombreAdherents}'),
+        ],
+        if (rapport.type == TypeRapport.cotisations || rapport.type == TypeRapport.adherent) ...[
+          SizedBox(height: 20),
+          Divider(),
+          SizedBox(height: 8),
+          Text(
+            'Détail des cotisations (${rapport.detailsCotisations.length})',
+            style: TextStyle(
+                fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.getTextColor(isDarkMode)),
+          ),
+          SizedBox(height: 12),
+          if (rapport.detailsCotisations.isEmpty)
+            Text(
+              'Aucune cotisation sur cette période',
+              style: TextStyle(
+                  color: AppColors.getTextColor(isDarkMode, type: TextType.secondary), fontSize: 13),
+            )
+          else
+            ...rapport.detailsCotisations.map(
+              (detail) => _buildCotisationDetailRow(isDarkMode, detail, rapport.adherentId == null),
+            ),
+        ],
+        SizedBox(height: 24),
+      ],
+    );
+  }
+
+  Widget _buildCotisationDetailRow(bool isDarkMode, Map<String, dynamic> detail, bool showAdherentName) {
+    final estSoldee = detail['estSoldee'] == true;
+    final montantPaye = detail['montantPaye'] ?? 0;
+    final montantTotal = detail['montantTotal'] ?? 0;
+    final resteAPayer = detail['resteAPayer'] ?? 0;
+    final statusColor = estSoldee
+        ? AppColors.success
+        : (montantPaye is num && montantPaye > 0 ? AppColors.warning : AppColors.error);
+
+    return Container(
+      margin: EdgeInsets.only(bottom: 8),
+      padding: EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.getSurfaceColor(isDarkMode),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: statusColor.withOpacity(0.12),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(
+              estSoldee ? Icons.check_circle_rounded : Icons.hourglass_bottom_rounded,
+              size: 16,
+              color: statusColor,
+            ),
+          ),
+          SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (showAdherentName)
+                  Text(
+                    detail['adherentNom'] ?? 'Adhérent',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        fontWeight: FontWeight.w600, fontSize: 13, color: AppColors.getTextColor(isDarkMode)),
+                  ),
+                Text(
+                  'Année ${detail['annee'] ?? ''}',
+                  style: TextStyle(
+                      fontSize: 11.5, color: AppColors.getTextColor(isDarkMode, type: TextType.secondary)),
+                ),
+              ],
+            ),
+          ),
+          SizedBox(width: 8),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                '$montantPaye / $montantTotal FCFA',
+                style: TextStyle(
+                    fontWeight: FontWeight.bold, fontSize: 12, color: AppColors.getTextColor(isDarkMode)),
+              ),
+              SizedBox(height: 2),
+              Text(
+                estSoldee ? 'Soldée' : 'Reste $resteAPayer FCFA',
+                style: TextStyle(fontSize: 11, color: statusColor, fontWeight: FontWeight.w600),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _row(bool isDarkMode, String label, String value, IconData icon) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          padding: EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: AppColors.primary.withOpacity(0.08),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Icon(icon, size: 18, color: AppColors.primary),
+        ),
+        SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label,
+                  style: TextStyle(
+                      color: AppColors.getTextColor(isDarkMode, type: TextType.secondary),
+                      fontSize: 12)),
+              Text(value,
+                  style: TextStyle(
+                      color: AppColors.getTextColor(isDarkMode),
+                      fontSize: 15,
+                      fontWeight: FontWeight.w500)),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _statRow(bool isDarkMode, String label, String value) {
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(label,
+              style: TextStyle(
+                  color: AppColors.getTextColor(isDarkMode, type: TextType.secondary),
+                  fontSize: 13)),
+          Text(value,
+              style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.getTextColor(isDarkMode),
+                  fontSize: 13)),
+        ],
+      ),
+    );
+  }
+}
+
+// =====================================================================
+// FORMULAIRE : Modifier un rapport
+// =====================================================================
+class _EditRapportForm extends ConsumerStatefulWidget {
+  final Rapport rapport;
+  const _EditRapportForm({required this.rapport});
+
+  @override
+  ConsumerState<_EditRapportForm> createState() => _EditRapportFormState();
+}
+
+class _EditRapportFormState extends ConsumerState<_EditRapportForm> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _titreController;
+  late final TextEditingController _descriptionController;
+  bool _isLoading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _titreController = TextEditingController(text: widget.rapport.titre);
+    _descriptionController = TextEditingController(text: widget.rapport.description);
+  }
+
+  @override
+  void dispose() {
+    _titreController.dispose();
+    _descriptionController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Form(
+      key: _formKey,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TextFormField(
+            controller: _titreController,
+            decoration:
+                InputDecoration(labelText: 'Titre *', prefixIcon: Icon(Icons.title_rounded)),
+            validator: (v) => v?.isEmpty == true ? 'Champ obligatoire' : null,
+          ),
+          SizedBox(height: 16),
+          TextFormField(
+            controller: _descriptionController,
+            decoration: InputDecoration(
+                labelText: 'Description', prefixIcon: Icon(Icons.description_rounded)),
+            maxLines: 3,
+          ),
+          SizedBox(height: 24),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton(
+              onPressed: _isLoading ? null : _save,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+                padding: EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              ),
+              child: _isLoading
+                  ? SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  : Text('Enregistrer', style: TextStyle(fontWeight: FontWeight.w600)),
+            ),
+          ),
+          SizedBox(height: 8),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _save() async {
+    if (_formKey.currentState?.validate() != true) return;
+    setState(() => _isLoading = true);
+
+    final updatedRapport = widget.rapport.copyWith(
+      titre: _titreController.text.trim(),
+      description: _descriptionController.text.trim(),
+    );
+
+    try {
+      await ref.read(rapportProvider.notifier).updateRapport(updatedRapport);
+      if (mounted) {
+        Navigator.pop(context);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Rapport modifié avec succès'), backgroundColor: Colors.green),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erreur: $e'), backgroundColor: Colors.red),
+        );
+        setState(() => _isLoading = false);
+      }
+    }
+  }
+}
+
+// =====================================================================
+// FORMULAIRE : Dupliquer un rapport
+// =====================================================================
+class _DuplicateRapportForm extends ConsumerStatefulWidget {
+  final Rapport rapportOriginal;
+  const _DuplicateRapportForm({required this.rapportOriginal});
+
+  @override
+  ConsumerState<_DuplicateRapportForm> createState() => _DuplicateRapportFormState();
+}
+
+class _DuplicateRapportFormState extends ConsumerState<_DuplicateRapportForm> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _titreController;
+  bool _isLoading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _titreController = TextEditingController(text: '${widget.rapportOriginal.titre} (copie)');
+  }
+
+  @override
+  void dispose() {
+    _titreController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Form(
+      key: _formKey,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Ce rapport sera dupliqué avec les mêmes données mais un nouveau titre.',
+            style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
+          ),
+          SizedBox(height: 16),
+          TextFormField(
+            controller: _titreController,
+            decoration: InputDecoration(
+                labelText: 'Titre du nouveau rapport *', prefixIcon: Icon(Icons.title_rounded)),
+            validator: (v) => v?.isEmpty == true ? 'Champ obligatoire' : null,
+          ),
+          SizedBox(height: 24),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton(
+              onPressed: _isLoading ? null : _duplicate,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+                padding: EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              ),
+              child: _isLoading
+                  ? SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  : Text('Dupliquer', style: TextStyle(fontWeight: FontWeight.w600)),
+            ),
+          ),
+          SizedBox(height: 8),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _duplicate() async {
+    if (_formKey.currentState?.validate() != true) return;
+    setState(() => _isLoading = true);
+
+    // Nouveau Rapport (donc nouvel id auto-généré) : copyWith conserverait
+    // l'id original et écraserait le document source dans Firestore.
+    final original = widget.rapportOriginal;
+    final duplicatedRapport = Rapport(
+      titre: _titreController.text.trim(),
+      type: original.type,
+      periode: original.periode,
+      dateDebut: original.dateDebut,
+      dateFin: original.dateFin,
+      adherentId: original.adherentId,
+      description: original.description,
+      donnees: Map<String, dynamic>.from(original.donnees),
+      generePar: original.generePar,
+      estModifiable: true,
+    );
+
+    try {
+      await ref.read(rapportProvider.notifier).addRapport(duplicatedRapport);
+      if (mounted) {
+        Navigator.pop(context);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Rapport dupliqué avec succès'), backgroundColor: Colors.green),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erreur: $e'), backgroundColor: Colors.red),
+        );
+        setState(() => _isLoading = false);
       }
     }
   }

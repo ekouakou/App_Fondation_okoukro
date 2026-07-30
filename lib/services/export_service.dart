@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
-import 'package:printing/printing.dart';
 import 'package:csv/csv.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:path_provider/path_provider.dart';
@@ -13,54 +12,67 @@ import '../models/rapport.dart';
 import '../models/adherent.dart';
 
 class ExportService {
+  // Polices standard PDF (Helvetica) : intégrées au lecteur PDF, chargement
+  // synchrone et sans réseau (contrairement à PdfGoogleFonts qui télécharge
+  // les polices à chaque génération). Couvrent tous les caractères latins
+  // accentués utilisés (é, è, à, ç...), donc suffisantes pour les rapports en français.
+  static final pw.Font _font = pw.Font.helvetica();
+  static final pw.Font _fontBold = pw.Font.helveticaBold();
+
+  /// Construit les octets du PDF du rapport, réutilisable pour l'export
+  /// (partage/sauvegarde) et pour l'affichage direct dans l'app (PdfPreview).
+  static Future<Uint8List> genererRapportPdfBytes(Rapport rapport, List<Adherent> adherents) async {
+    final font = _font;
+    final fontBold = _fontBold;
+
+    final pdf = pw.Document();
+
+    // En-tête
+    pdf.addPage(pw.Page(
+      theme: pw.ThemeData.withFont(
+        base: font,
+        bold: fontBold,
+      ),
+      build: (pw.Context context) => pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: [
+          pw.Header(
+            level: 0,
+            child: pw.Text(
+                rapport.titre,
+                style: pw.TextStyle(fontSize: 24, fontWeight: pw.FontWeight.bold, font: fontBold)
+            ),
+          ),
+          pw.SizedBox(height: 20),
+
+          // Informations générales
+          _buildInfoSection(rapport, font, fontBold),
+          pw.SizedBox(height: 20),
+
+          // Statistiques
+          _buildStatistiquesSection(rapport, font, fontBold),
+          pw.SizedBox(height: 20),
+
+          // Détails selon le type
+          if (rapport.type == TypeRapport.cotisations || rapport.type == TypeRapport.adherent)
+            ..._buildCotisationsDetails(rapport, adherents, font, fontBold),
+          if (rapport.type == TypeRapport.benefices)
+            ..._buildBeneficesDetails(rapport, font, fontBold),
+          if (rapport.type == TypeRapport.global)
+            ..._buildGlobalDetails(rapport, adherents, font, fontBold),
+        ],
+      ),
+    ));
+
+    return pdf.save();
+  }
+
   static Future<void> exportRapportPDF(Rapport rapport, List<Adherent> adherents) async {
     try {
-      // Charger une police avec support Unicode
-      final font = await PdfGoogleFonts.notoSansRegular();
-      final fontBold = await PdfGoogleFonts.notoSansBold();
-
-      final pdf = pw.Document();
-
-      // En-tête
-      pdf.addPage(pw.Page(
-        theme: pw.ThemeData.withFont(
-          base: font,
-          bold: fontBold,
-        ),
-        build: (pw.Context context) => pw.Column(
-          crossAxisAlignment: pw.CrossAxisAlignment.start,
-          children: [
-            pw.Header(
-              level: 0,
-              child: pw.Text(
-                  rapport.titre,
-                  style: pw.TextStyle(fontSize: 24, fontWeight: pw.FontWeight.bold, font: fontBold)
-              ),
-            ),
-            pw.SizedBox(height: 20),
-
-            // Informations générales
-            _buildInfoSection(rapport, font, fontBold),
-            pw.SizedBox(height: 20),
-
-            // Statistiques
-            _buildStatistiquesSection(rapport, font, fontBold),
-            pw.SizedBox(height: 20),
-
-            // Détails selon le type
-            if (rapport.type == TypeRapport.cotisations || rapport.type == TypeRapport.adherent)
-              ..._buildCotisationsDetails(rapport, adherents, font, fontBold),
-            if (rapport.type == TypeRapport.benefices)
-              ..._buildBeneficesDetails(rapport, font, fontBold),
-            if (rapport.type == TypeRapport.global)
-              ..._buildGlobalDetails(rapport, adherents, font, fontBold),
-          ],
-        ),
-      ));
+      final Uint8List pdfBytes = await genererRapportPdfBytes(rapport, adherents);
 
       // Sauvegarder et partager
       final String fileName = '${rapport.titre.replaceAll(' ', '_')}_${DateFormat('dd_MM_yyyy').format(DateTime.now())}.pdf';
-      final Uint8List pdfBytes = await pdf.save();
       final String filePath = await _saveFile(pdfBytes, fileName, 'pdf');
       await _shareFile(filePath, 'application/pdf');
     } catch (e) {

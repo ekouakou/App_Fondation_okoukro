@@ -93,24 +93,25 @@ class AppDimensions {
     return baseSize * getScaleFactor(context);
   }
 
-  // Ombre spécifique des bottom sheets (projetée vers le haut, offset y négatif)
-  static const double bottomSheetShadowBlur = 16.0;
-  static const Offset bottomSheetShadowOffset = Offset(0, -6);
+  // Ombre légère réutilisée pour les cartes/items dans toute l'app
+  // (également utilisée historiquement pour les bottom sheets, d'où son nom).
+  static const double bottomSheetShadowBlur = 8.0;
+  static const Offset bottomSheetShadowOffset = Offset(0, 2);
 
   static List<BoxShadow> getBottomSheetShadow(
     BuildContext context, {
     bool enabled = true,
   }) {
     if (!enabled) return [];
-    
+
     // Détection basique du mode sombre pour adapter l'ombre sans déclencher de rebuild avec Theme.of(context)
     final isDark = ThemeService().isDarkMode;
-    
+
     return [
       BoxShadow(
-        color: isDark 
-            ? Colors.black.withOpacity(0.3)
-            : Colors.black.withOpacity(0.05),
+        color: isDark
+            ? Colors.black.withOpacity(0.18)
+            : Colors.black.withOpacity(0.04),
         blurRadius: bottomSheetShadowBlur,
         offset: bottomSheetShadowOffset,
       ),

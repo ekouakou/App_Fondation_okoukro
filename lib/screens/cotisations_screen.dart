@@ -362,14 +362,6 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with Sing
         borderRadius: BorderRadius.circular(24),
         color: AppColors.getSurfaceColor(_themeService.isDarkMode),
         boxShadow: AppDimensions.getBottomSheetShadow(context),
-        border: Border.all(
-          color: cotisation.estSoldee 
-              ? Colors.green.withOpacity(0.1)
-              : cotisation.montantPaye > 0 
-                  ? Colors.orange.withOpacity(0.1)
-                  : Colors.red.withOpacity(0.1),
-          width: 1,
-        ),
       ),
       child: GestureDetector(
         onTap: () => _toggleCardExpansion(cardKey),

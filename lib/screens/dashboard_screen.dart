@@ -52,8 +52,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
     final isDarkMode = _themeService.isDarkMode;
 
     return Scaffold(
-      backgroundColor:
-          isDarkMode ? const Color(0xFF0F1115) : const Color(0xFFF5F6FA),
+      backgroundColor: isDarkMode ? const Color(0xFF0F1115) : Colors.white,
       body: RefreshIndicator(
         onRefresh: _rafraichirDonnees,
         child: adherentsAsync.when(
@@ -294,6 +293,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
         borderRadius: BorderRadius.circular(24),
         child: InkWell(
           borderRadius: BorderRadius.circular(24),
+          splashColor: Colors.transparent,
+          highlightColor: Colors.transparent,
           onTap: () => _showMontantCollecteDetail(
               context, adherents, cotisations, paiements),
           child: Container(
@@ -614,12 +615,14 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
       decoration: BoxDecoration(
         color: AppColors.getSurfaceColor(isDarkMode),
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.getBorderColor(isDarkMode)),
+        boxShadow: AppDimensions.getBottomSheetShadow(context),
       ),
       child: Material(
         color: Colors.transparent,
         child: InkWell(
           borderRadius: BorderRadius.circular(18),
+          splashColor: Colors.transparent,
+          highlightColor: Colors.transparent,
           onTap: onTap,
           child: Padding(
             padding: EdgeInsets.all(14),
@@ -903,12 +906,14 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
             decoration: BoxDecoration(
               color: AppColors.getSurfaceColor(isDarkMode),
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppColors.getBorderColor(isDarkMode)),
+              boxShadow: AppDimensions.getBottomSheetShadow(context),
             ),
             child: Material(
               color: Colors.transparent,
               child: InkWell(
                 borderRadius: BorderRadius.circular(16),
+                splashColor: Colors.transparent,
+                highlightColor: Colors.transparent,
                 onTap: () => _showActivityDetail(context, activity, adherents),
                 child: Padding(
                   padding: EdgeInsets.all(12),
@@ -1005,13 +1010,14 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(18),
                   color: AppColors.getSurfaceColor(isDarkMode),
-                  border:
-                      Border.all(color: AppColors.getBorderColor(isDarkMode)),
+                  boxShadow: AppDimensions.getBottomSheetShadow(context),
                 ),
                 child: Material(
                   color: Colors.transparent,
                   child: InkWell(
                     borderRadius: BorderRadius.circular(18),
+                    splashColor: Colors.transparent,
+                    highlightColor: Colors.transparent,
                     onTap: () =>
                         setStateLocal(() => item['_expanded'] = !isExpanded),
                     child: Padding(

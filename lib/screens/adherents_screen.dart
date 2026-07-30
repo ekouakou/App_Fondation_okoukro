@@ -549,6 +549,8 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
         color: Colors.transparent,
         child: InkWell(
           borderRadius: BorderRadius.circular(10),
+          splashColor: Colors.transparent,
+          highlightColor: Colors.transparent,
           onTap: () => _viewAdherentDetails(adherent),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -1923,10 +1925,6 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
         decoration: BoxDecoration(
           color: AppColors.getSurfaceColor(isDarkMode),
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: isDarkMode ? AppColors.white.withOpacity(0.08) : AppColors.grey200,
-            width: 1.0,
-          ),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withOpacity(isDarkMode ? 0.2 : 0.02),
@@ -2228,10 +2226,6 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
       decoration: BoxDecoration(
         color: AppColors.getSurfaceColor(isDarkMode),
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(
-          color: AppColors.getBorderColor(isDarkMode),
-          width: 0.5,
-        ),
         boxShadow: AppDimensions.getBottomSheetShadow(context),
       ),
       child: Material(
@@ -2535,10 +2529,6 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
                   decoration: BoxDecoration(
                     color: AppColors.getSurfaceColor(isDarkMode),
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: color.withOpacity(0.2),
-                      width: 1,
-                    ),
                     boxShadow: AppDimensions.getBottomSheetShadow(context),
                   ),
                   child: Column(
@@ -2925,19 +2915,12 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
   }) {
     final isDarkMode = _themeService.isDarkMode;
     final cardBg = AppColors.getSurfaceColor(isDarkMode);
-    final borderColor = isDarkMode 
-        ? AppColors.white.withOpacity(0.08) 
-        : AppColors.grey200;
 
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: cardBg,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: borderColor,
-          width: 1.0,
-        ),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(isDarkMode ? 0.3 : 0.03),
@@ -3199,9 +3182,6 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
       decoration: BoxDecoration(
         color: isDarkMode ? AppColors.white.withOpacity(0.05) : AppColors.grey50,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: AppColors.getBorderColor(isDarkMode).withOpacity(0.5),
-        ),
       ),
       child: Row(
         children: [
