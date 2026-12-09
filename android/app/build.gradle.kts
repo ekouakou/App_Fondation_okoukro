@@ -42,7 +42,7 @@ android {
     defaultConfig {
         // Update with your actual application ID from Firebase
         applicationId = "dev.ekdev.fondationokoukroapp"
-        minSdk = 23  // Firebase Auth requires minSdk 23
+        minSdk = flutter.minSdkVersion  // Firebase Auth requires minSdk 23
         targetSdk = 34
         versionCode = flutter.versionCode
         versionName = flutter.versionName

@@ -6,6 +6,7 @@ import '../services/text_size_service.dart';
 /// Widget SliverAppBar réutilisable avec personnalisation des actions
 class CustomSliverAppBar extends StatelessWidget implements PreferredSizeWidget {
   final String title;
+  final Widget? titleWidget;
   final bool isDark;
   final List<Widget>? actions;
   final VoidCallback? onBackTap;
@@ -27,6 +28,7 @@ class CustomSliverAppBar extends StatelessWidget implements PreferredSizeWidget 
   const CustomSliverAppBar({
     super.key,
     required this.title,
+    this.titleWidget,
     this.isDark = false,
     this.actions,
     this.onBackTap,
@@ -53,20 +55,21 @@ class CustomSliverAppBar extends StatelessWidget implements PreferredSizeWidget 
   Widget build(BuildContext context) {
     final textSizeService = TextSizeService();
 
-    final titleWidget = title.isEmpty
-        ? null
-        : Text(
-            title,
-            style: titleTextStyle ??
-                TextStyle(
-                  fontSize: textSizeService.getScaledFontSize(18),
-                  fontWeight: FontWeight.w700,
-                  color: backgroundColor != null
-                      ? textColor
-                      : AppColors.screenTextPrimaryThemed(context),
-                  letterSpacing: -0.5,
-                ),
-          );
+    final resolvedTitleWidget = titleWidget ??
+        (title.isEmpty
+            ? null
+            : Text(
+                title,
+                style: titleTextStyle ??
+                    TextStyle(
+                      fontSize: textSizeService.getScaledFontSize(18),
+                      fontWeight: FontWeight.w700,
+                      color: backgroundColor != null
+                          ? textColor
+                          : AppColors.screenTextPrimaryThemed(context),
+                      letterSpacing: -0.5,
+                    ),
+              ));
 
     final bool canPop = ModalRoute.of(context)?.canPop ?? false;
     final resolvedLeading =
@@ -90,7 +93,7 @@ class CustomSliverAppBar extends StatelessWidget implements PreferredSizeWidget 
         surfaceTintColor: resolvedSurfaceColor,
         backgroundColor: resolvedBgColor,
         leading: resolvedLeading,
-        title: titleWidget,
+        title: resolvedTitleWidget,
         actions: resolvedActions,
         flexibleSpace: flexibleSpace,
         centerTitle: false,
@@ -106,7 +109,7 @@ class CustomSliverAppBar extends StatelessWidget implements PreferredSizeWidget 
       surfaceTintColor: resolvedSurfaceColor,
       backgroundColor: resolvedBgColor,
       leading: resolvedLeading,
-      title: titleWidget,
+      title: resolvedTitleWidget,
       actions: resolvedActions,
       flexibleSpace: flexibleSpace,
     );
@@ -226,5 +229,50 @@ class AppBarAction {
     }
 
     return button;
+  }
+}
+
+/// Champ de recherche compact destiné à être affiché dans l'AppBar
+class AppBarSearchField extends StatelessWidget {
+  final TextEditingController controller;
+  final String hintText;
+  final ValueChanged<String> onChanged;
+
+  const AppBarSearchField({
+    super.key,
+    required this.controller,
+    required this.hintText,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final textColor = AppColors.screenTextPrimaryThemed(context);
+
+    return TextField(
+      controller: controller,
+      autofocus: true,
+      textInputAction: TextInputAction.search,
+      style: TextStyle(
+        color: textColor,
+        fontSize: 16,
+      ),
+      cursorColor: AppColors.primary,
+      decoration: InputDecoration(
+        hintText: hintText,
+        hintStyle: TextStyle(
+          color: AppColors.getTextColor(isDark, type: TextType.tertiary),
+          fontSize: 15,
+        ),
+        border: InputBorder.none,
+        enabledBorder: InputBorder.none,
+        focusedBorder: InputBorder.none,
+        filled: false,
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(vertical: 8),
+      ),
+      onChanged: onChanged,
+    );
   }
 }

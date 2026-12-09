@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import '../config/app_dimensions.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:provider/provider.dart' as provider;
 import '../providers/cotisation_provider.dart';
 import '../providers/adherent_provider.dart';
 import '../providers/paiement_provider.dart';
+import '../providers/search_provider.dart';
 import '../models/cotisation.dart';
 import '../models/adherent.dart';
 import '../models/paiement.dart';
@@ -11,11 +13,15 @@ import '../utils/constants.dart';
 import '../widgets/loading_widget.dart';
 import '../widgets/empty_state_widget.dart';
 import '../config/app_colors.dart';
+import '../services/auth_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/searchable_adherent_dropdown.dart';
 import '../widgets/bottom_sheets/reusable_bottom_sheet.dart';
 import '../widgets/components/custom_text_input.dart';
 import '../widgets/components/custom_button.dart';
+import '../widgets/components/year_selector_pill.dart';
+
+enum _CotisationTabType { nonDebutes, partielles, soldees }
 
 class CotisationsScreen extends ConsumerStatefulWidget {
   @override
@@ -24,8 +30,6 @@ class CotisationsScreen extends ConsumerStatefulWidget {
 
 class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with SingleTickerProviderStateMixin {
   int anneeSelectionnee = DateTime.now().year;
-  String _searchQuery = '';
-  final TextEditingController _searchController = TextEditingController();
   String? _expandedCardKey;
   final ThemeService _themeService = ThemeService();
   late TabController _tabController;
@@ -38,7 +42,6 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with Sing
 
   @override
   void dispose() {
-    _searchController.dispose();
     _tabController.dispose();
     super.dispose();
   }
@@ -47,13 +50,14 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with Sing
   Widget build(BuildContext context) {
     final cotisationsAsync = ref.watch(cotisationProvider);
     final adherentsAsync = ref.watch(adherentProvider);
+    final orderedTabs = _getOrderedTabs(cotisationsAsync.value);
+    final canWrite = provider.Provider.of<AuthService>(context).canWrite;
 
     return Scaffold(
       body: Column(
         children: [
           _buildHeader(),
-          _buildSearchBar(),
-          _buildCustomTabBar(),
+          _buildCustomTabBar(orderedTabs),
           Expanded(
             child: cotisationsAsync.when(
               loading: () => LoadingWidget(),
@@ -75,13 +79,13 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with Sing
               data: (cotisations) => adherentsAsync.when(
                 loading: () => LoadingWidget(),
                 error: (error, stack) => Center(child: Text('Erreur: $error')),
-                data: (adherents) => _buildCotisationsList(cotisations, adherents),
+                data: (adherents) => _buildCotisationsList(cotisations, adherents, orderedTabs),
               ),
             ),
           ),
         ],
       ),
-      floatingActionButton: (AppConstants.isAdmin && cotisationsAsync.value != null && !cotisationsAsync.value!.any((c) => c.annee == anneeSelectionnee))
+      floatingActionButton: (canWrite && cotisationsAsync.value != null && !cotisationsAsync.value!.any((c) => c.annee == anneeSelectionnee))
           ? Column(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
@@ -113,8 +117,8 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with Sing
   }
 
   Widget _buildHeader() {
-    return Container(
-      margin: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
@@ -122,96 +126,69 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with Sing
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Année en cours',
+                'Exercice annuel',
                 style: TextStyle(
                   color: AppColors.getTextColor(_themeService.isDarkMode, type: TextType.secondary),
                   fontSize: 12,
                   fontWeight: FontWeight.w500,
                 ),
               ),
-              SizedBox(height: 4),
+              const SizedBox(height: 2),
               Text(
-                '$anneeSelectionnee',
+                'Suivi des cotisations',
                 style: TextStyle(
                   color: AppColors.getTextColor(_themeService.isDarkMode),
-                  fontSize: 24,
+                  fontSize: 18,
                   fontWeight: FontWeight.bold,
                 ),
               ),
             ],
           ),
-          Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: AppColors.getSurfaceColor(_themeService.isDarkMode),
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: AppColors.getBorderColor(_themeService.isDarkMode),
-                    width: 1,
-                  ),
-                  boxShadow: AppDimensions.getBottomSheetShadow(context),
-                ),
-                child: IconButton(
-                  icon: Icon(Icons.arrow_back_ios, size: 16, color: AppColors.getTextColor(_themeService.isDarkMode)),
-                  onPressed: () => setState(() => anneeSelectionnee--),
-                  padding: EdgeInsets.zero,
-                  constraints: BoxConstraints(minWidth: 40, minHeight: 40),
-                ),
-              ),
-              SizedBox(width: 16),
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: AppColors.getSurfaceColor(_themeService.isDarkMode),
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: AppColors.getBorderColor(_themeService.isDarkMode),
-                    width: 1,
-                  ),
-                  boxShadow: AppDimensions.getBottomSheetShadow(context),
-                ),
-                child: IconButton(
-                  icon: Icon(Icons.arrow_forward_ios, size: 16, color: AppColors.getTextColor(_themeService.isDarkMode)),
-                  onPressed: () => setState(() => anneeSelectionnee++),
-                  padding: EdgeInsets.zero,
-                  constraints: BoxConstraints(minWidth: 40, minHeight: 40),
-                ),
-              ),
-            ],
+          YearSelectorPill(
+            selectedYear: anneeSelectionnee,
+            onPrevious: () => setState(() {
+              anneeSelectionnee--;
+              _tabController.index = 0;
+            }),
+            onNext: () => setState(() {
+              anneeSelectionnee++;
+              _tabController.index = 0;
+            }),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildSearchBar() {
-    return Padding(
-      padding: EdgeInsets.all(16),
-      child: TextField(
-        controller: _searchController,
-        decoration: InputDecoration(
-          hintText: 'Rechercher une cotisation...',
-          prefixIcon: Icon(Icons.search),
-          suffixIcon: _searchQuery.isNotEmpty
-              ? IconButton(
-            icon: Icon(Icons.clear),
-            onPressed: () {
-              _searchController.clear();
-              setState(() => _searchQuery = '');
-            },
-          )
-              : null,
-        ),
-        onChanged: (value) => setState(() => _searchQuery = value),
-      ),
-    );
+  List<_CotisationTabType> _getOrderedTabs(List<Cotisation>? cotisations) {
+    const defaultOrder = [
+      _CotisationTabType.nonDebutes,
+      _CotisationTabType.partielles,
+      _CotisationTabType.soldees,
+    ];
+    if (cotisations == null) return defaultOrder;
+
+    final cotisationsAnnee =
+        cotisations.where((c) => c.annee == anneeSelectionnee).toList();
+    final hasNonDebutes =
+        cotisationsAnnee.any((c) => !c.estSoldee && c.montantPaye == 0);
+    final hasPartielles =
+        cotisationsAnnee.any((c) => !c.estSoldee && c.montantPaye > 0);
+    final hasSoldees = cotisationsAnnee.any((c) => c.estSoldee);
+
+    final availability = {
+      _CotisationTabType.nonDebutes: hasNonDebutes,
+      _CotisationTabType.partielles: hasPartielles,
+      _CotisationTabType.soldees: hasSoldees,
+    };
+
+    return [
+      ...defaultOrder.where((tab) => availability[tab] == true),
+      ...defaultOrder.where((tab) => availability[tab] != true),
+    ];
   }
 
-  Widget _buildCustomTabBar() {
+  Widget _buildCustomTabBar(List<_CotisationTabType> orderedTabs) {
     return AnimatedBuilder(
       animation: _tabController,
       builder: (context, child) {
@@ -219,25 +196,33 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with Sing
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           child: Row(
-            children: [
-              _buildTabChip(
-                index: 0,
-                icon: Icons.check_circle_outline,
-                label: 'Soldés',
-              ),
-              const SizedBox(width: 8),
-              _buildTabChip(
-                index: 1,
-                icon: Icons.hourglass_empty,
-                label: 'Partiels',
-              ),
-              const SizedBox(width: 8),
-              _buildTabChip(
-                index: 2,
-                icon: Icons.cancel_outlined,
-                label: 'Non débutés',
-              ),
-            ],
+            children: List.generate(orderedTabs.length, (index) {
+              final tab = orderedTabs[index];
+              final IconData icon;
+              final String label;
+              switch (tab) {
+                case _CotisationTabType.nonDebutes:
+                  icon = Icons.cancel_outlined;
+                  label = 'Non débutés';
+                  break;
+                case _CotisationTabType.partielles:
+                  icon = Icons.hourglass_empty;
+                  label = 'Partiels';
+                  break;
+                case _CotisationTabType.soldees:
+                  icon = Icons.check_circle_outline;
+                  label = 'Soldés';
+                  break;
+              }
+              return Padding(
+                padding: EdgeInsets.only(right: index < orderedTabs.length - 1 ? 8 : 0),
+                child: _buildTabChip(
+                  index: index,
+                  icon: icon,
+                  label: label,
+                ),
+              );
+            }),
           ),
         );
       },
@@ -293,7 +278,11 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with Sing
     );
   }
 
-  Widget _buildCotisationsList(List<Cotisation> cotisations, List<Adherent> adherents) {
+  Widget _buildCotisationsList(
+    List<Cotisation> cotisations,
+    List<Adherent> adherents,
+    List<_CotisationTabType> orderedTabs,
+  ) {
     // Filtrer par année
     List<Cotisation> cotisationsAnnee = cotisations
         .where((c) => c.annee == anneeSelectionnee)
@@ -304,8 +293,9 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with Sing
     final defaultAdherent = Adherent(nom: 'Inconnu', prenom: '', telephone: '');
 
     // Filtrer par recherche
-    if (_searchQuery.isNotEmpty) {
-      final lowerQuery = _searchQuery.toLowerCase();
+    final searchQuery = ref.watch(cotisationsSearchQueryProvider);
+    if (searchQuery.isNotEmpty) {
+      final lowerQuery = searchQuery.toLowerCase();
       cotisationsAnnee = cotisationsAnnee.where((cotisation) {
         final adherent = adherentMap[cotisation.adherentId] ?? defaultAdherent;
         return adherent.nom.toLowerCase().contains(lowerQuery) ||
@@ -316,14 +306,14 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with Sing
 
     final listSoldees = cotisationsAnnee.where((c) => c.estSoldee).toList();
     final listPartielles = cotisationsAnnee.where((c) => !c.estSoldee && c.montantPaye > 0).toList();
-    final listNonDebutees = cotisationsAnnee.where((c) => c.montantPaye == 0).toList();
+    final listNonDebutees = cotisationsAnnee.where((c) => !c.estSoldee && c.montantPaye == 0).toList();
 
     Widget buildList(List<Cotisation> list, String emptyTitle) {
       if (list.isEmpty) {
         return EmptyStateWidget(
           icon: Icons.money_off,
           title: 'Aucune cotisation',
-          subtitle: _searchQuery.isEmpty
+          subtitle: searchQuery.isEmpty
               ? emptyTitle
               : 'Aucun résultat pour cette recherche',
         );
@@ -343,17 +333,23 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with Sing
 
     return TabBarView(
       controller: _tabController,
-      children: [
-        buildList(listSoldees, 'Aucune cotisation soldée pour $anneeSelectionnee'),
-        buildList(listPartielles, 'Aucune cotisation partiellement soldée'),
-        buildList(listNonDebutees, 'Aucune cotisation non débutée'),
-      ],
+      children: orderedTabs.map((tab) {
+        switch (tab) {
+          case _CotisationTabType.nonDebutes:
+            return buildList(listNonDebutees, 'Aucune cotisation non débutée');
+          case _CotisationTabType.partielles:
+            return buildList(listPartielles, 'Aucune cotisation partiellement soldée');
+          case _CotisationTabType.soldees:
+            return buildList(listSoldees, 'Aucune cotisation soldée pour $anneeSelectionnee');
+        }
+      }).toList(),
     );
   }
 
   Widget _buildCotisationCard(Cotisation cotisation, Adherent adherent) {
     final cardKey = cotisation.id; // Utiliser l'ID unique de la cotisation
     final isExpanded = _expandedCardKey == cardKey;
+    final canWrite = provider.Provider.of<AuthService>(context).canWrite;
     
     return AnimatedContainer(
       duration: Duration(milliseconds: 300),
@@ -381,7 +377,7 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with Sing
                 _buildCardHeader(cotisation, adherent, isExpanded),
                 SizedBox(height: isExpanded ? 12 : 8),
                 _buildCardProgress(cotisation, isExpanded),
-                if (AppConstants.isAdmin) ...[
+                if (canWrite) ...[
                   if (isExpanded) ...[
                     SizedBox(height: 16),
                     _buildCardActions(cotisation, adherent),
@@ -721,9 +717,13 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with Sing
     );
   }
   Widget _buildCardActions(Cotisation cotisation, Adherent adherent) {
+    final authService = provider.Provider.of<AuthService>(context);
+    final canWrite = authService.canWrite;
+    final isSuperAdmin = authService.isSuperAdmin;
+
     return Row(
       children: [
-        if (!cotisation.estSoldee)
+        if (canWrite && !cotisation.estSoldee)
           Expanded(
             child: OutlinedButton.icon(
               onPressed: () => _showEditCotisationDialog(cotisation, adherent),
@@ -738,8 +738,8 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with Sing
               ),
             ),
           ),
-        if (!cotisation.estSoldee) SizedBox(width: 6),
-        if (!cotisation.estSoldee)
+        if (canWrite && !cotisation.estSoldee) SizedBox(width: 6),
+        if (canWrite && !cotisation.estSoldee)
           Expanded(
             child: ElevatedButton.icon(
               onPressed: () => _showPaymentDialog(cotisation, adherent),
@@ -754,8 +754,8 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with Sing
               ),
             ),
           ),
-        if (cotisation.montantPaye == 0) SizedBox(width: 6),
-        if (cotisation.montantPaye == 0)
+        if (isSuperAdmin && cotisation.montantPaye == 0) SizedBox(width: 6),
+        if (isSuperAdmin && cotisation.montantPaye == 0)
           Expanded(
             child: OutlinedButton.icon(
               onPressed: () => _showDeleteConfirmation(cotisation, adherent),

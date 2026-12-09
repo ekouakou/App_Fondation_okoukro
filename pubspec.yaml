@@ -23,9 +23,9 @@ dependencies:
   flutter_riverpod: ^2.4.9
   
   # Database
-  firebase_core: ^2.24.2
-  cloud_firestore: ^4.14.0
-  firebase_auth: ^4.16.0
+  firebase_core: ^3.15.2
+  cloud_firestore: ^5.6.12
+  firebase_auth: ^5.7.0
   sqflite: ^2.3.0
   path: ^1.8.3
   

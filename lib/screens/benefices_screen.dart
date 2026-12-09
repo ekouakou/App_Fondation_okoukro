@@ -1,16 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:provider/provider.dart' as provider;
 import '../providers/benefice_provider.dart';
 import '../providers/adherent_provider.dart';
 import '../providers/cotisation_provider.dart';
 import '../models/benefice.dart';
 import '../models/adherent.dart';
 import '../models/cotisation.dart';
+import '../services/auth_service.dart';
 import '../utils/constants.dart';
 import '../widgets/loading_widget.dart';
 import '../widgets/empty_state_widget.dart';
 import '../widgets/custom_sliver_app_bar.dart';
+import '../widgets/components/year_selector_pill.dart';
 
 class BeneficesScreen extends ConsumerStatefulWidget {
   @override
@@ -25,6 +28,7 @@ class _BeneficesScreenState extends ConsumerState<BeneficesScreen> {
     final beneficesAsync = ref.watch(beneficeProvider);
     final adherentsAsync = ref.watch(adherentProvider);
     final cotisationsAsync = ref.watch(cotisationProvider);
+    final canWrite = provider.Provider.of<AuthService>(context).canWrite;
 
     return Scaffold(
       body: Column(
@@ -61,38 +65,33 @@ class _BeneficesScreenState extends ConsumerState<BeneficesScreen> {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _showAddBeneficeDialog,
-        elevation: 0,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        child: Icon(Icons.add),
-      ),
+      floatingActionButton: canWrite
+          ? FloatingActionButton(
+              onPressed: _showAddBeneficeDialog,
+              elevation: 0,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              child: Icon(Icons.add),
+            )
+          : null,
     );
   }
 
   Widget _buildHeader() {
-    return Container(
-      padding: EdgeInsets.all(16),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(
-            'Année: $anneeSelectionnee',
+            'Exercice annuel',
             style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.bold,
-            ),
+                  fontWeight: FontWeight.bold,
+                ),
           ),
-          Row(
-            children: [
-              IconButton(
-                icon: Icon(Icons.arrow_back_ios),
-                onPressed: () => setState(() => anneeSelectionnee--),
-              ),
-              IconButton(
-                icon: Icon(Icons.arrow_forward_ios),
-                onPressed: () => setState(() => anneeSelectionnee++),
-              ),
-            ],
+          YearSelectorPill(
+            selectedYear: anneeSelectionnee,
+            onPrevious: () => setState(() => anneeSelectionnee--),
+            onNext: () => setState(() => anneeSelectionnee++),
           ),
         ],
       ),
@@ -101,18 +100,23 @@ class _BeneficesScreenState extends ConsumerState<BeneficesScreen> {
 
   Widget _buildBeneficesList(List<Benefice> benefices, List<Adherent> adherents, List<Cotisation> cotisations) {
     final beneficesAnnee = benefices.where((b) => b.annee == anneeSelectionnee).toList();
+    final canWrite = provider.Provider.of<AuthService>(context).canWrite;
 
     if (beneficesAnnee.isEmpty) {
       return EmptyStateWidget(
         icon: Icons.trending_up_outlined,
         title: 'Aucun bénéfice',
-        subtitle: 'Ajoutez des bénéfices pour l\'année $anneeSelectionnee',
-        action: FloatingActionButton(
-          onPressed: _showAddBeneficeDialog,
-          elevation: 0,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          child: Icon(Icons.add),
-        ),
+        subtitle: canWrite
+            ? 'Ajoutez des bénéfices pour l\'année $anneeSelectionnee'
+            : 'Aucun bénéfice enregistré pour l\'année $anneeSelectionnee',
+        action: canWrite
+            ? FloatingActionButton(
+                onPressed: _showAddBeneficeDialog,
+                elevation: 0,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                child: Icon(Icons.add),
+              )
+            : null,
       );
     }
 
@@ -195,49 +199,57 @@ class _BeneficesScreenState extends ConsumerState<BeneficesScreen> {
             ),
             PopupMenuButton<String>(
               onSelected: (value) => _handleMenuAction(value, benefice, adherents, cotisations),
-              itemBuilder: (context) => [
-                PopupMenuItem(
-                  value: 'view',
-                  child: Row(
-                    children: [
-                      Icon(Icons.visibility),
-                      SizedBox(width: 8),
-                      Text('Voir détails'),
-                    ],
-                  ),
-                ),
-                if (!benefice.estDistribue)
+              itemBuilder: (context) {
+                final authService =
+                    provider.Provider.of<AuthService>(context, listen: false);
+                final canWrite = authService.canWrite;
+                final isSuperAdmin = authService.isSuperAdmin;
+                return [
                   PopupMenuItem(
-                    value: 'distribute',
+                    value: 'view',
                     child: Row(
                       children: [
-                        Icon(Icons.send),
+                        Icon(Icons.visibility),
                         SizedBox(width: 8),
-                        Text('Distribuer'),
+                        Text('Voir détails'),
                       ],
                     ),
                   ),
-                PopupMenuItem(
-                  value: 'edit',
-                  child: Row(
-                    children: [
-                      Icon(Icons.edit),
-                      SizedBox(width: 8),
-                      Text('Modifier'),
-                    ],
-                  ),
-                ),
-                PopupMenuItem(
-                  value: 'delete',
-                  child: Row(
-                    children: [
-                      Icon(Icons.delete, color: Colors.red),
-                      SizedBox(width: 8),
-                      Text('Supprimer', style: TextStyle(color: Colors.red)),
-                    ],
-                  ),
-                ),
-              ],
+                  if (canWrite && !benefice.estDistribue)
+                    PopupMenuItem(
+                      value: 'distribute',
+                      child: Row(
+                        children: [
+                          Icon(Icons.send),
+                          SizedBox(width: 8),
+                          Text('Distribuer'),
+                        ],
+                      ),
+                    ),
+                  if (canWrite)
+                    PopupMenuItem(
+                      value: 'edit',
+                      child: Row(
+                        children: [
+                          Icon(Icons.edit),
+                          SizedBox(width: 8),
+                          Text('Modifier'),
+                        ],
+                      ),
+                    ),
+                  if (isSuperAdmin)
+                    PopupMenuItem(
+                      value: 'delete',
+                      child: Row(
+                        children: [
+                          Icon(Icons.delete, color: Colors.red),
+                          SizedBox(width: 8),
+                          Text('Supprimer', style: TextStyle(color: Colors.red)),
+                        ],
+                      ),
+                    ),
+                ];
+              },
             ),
           ],
         ),

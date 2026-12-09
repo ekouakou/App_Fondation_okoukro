@@ -10,8 +10,6 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'screens/dashboard_screen.dart';
 import 'screens/adherents_screen.dart';
 import 'screens/cotisations_screen.dart';
-import 'screens/paiements_screen.dart';
-import 'screens/liste_paiements_screen.dart';
 import 'screens/benefices_screen.dart';
 import 'screens/rapports_screen.dart';
 import 'screens/settings_screen.dart';
@@ -19,6 +17,8 @@ import 'screens/auth_screen.dart';
 import 'services/firebase_service.dart';
 import 'services/auth_service.dart';
 import 'services/theme_service.dart';
+import 'models/app_user.dart';
+import 'providers/search_provider.dart';
 import 'config/app_theme.dart';
 import 'utils/constants.dart';
 import 'firebase_options.dart';
@@ -33,15 +33,20 @@ void main() async {
   // Initialiser le formatage des dates
   await initializeDateFormatting('fr_FR', null);
 
+  String? firebaseInitError;
   try {
     // Initialiser Firebase avec les options spécifiques à la plateforme
-    await Firebase.initializeApp(
-      options: DefaultFirebaseOptions.currentPlatform,
-    );
+    if (Firebase.apps.isEmpty) {
+      await Firebase.initializeApp(
+        options: DefaultFirebaseOptions.currentPlatform,
+      );
+    }
     print('Firebase initialisé avec succès pour ${defaultTargetPlatform.name}');
   } catch (e) {
+    if (Firebase.apps.isEmpty) {
+      firebaseInitError = e.toString();
+    }
     print('Erreur lors de l\'initialisation de Firebase: $e');
-    print('L\'application continuera sans Firebase pour ${defaultTargetPlatform.name}');
   }
 
   // Forcer le mode portrait
@@ -49,6 +54,39 @@ void main() async {
     DeviceOrientation.portraitUp,
     DeviceOrientation.portraitDown,
   ]);
+
+  if (firebaseInitError != null) {
+    runApp(
+      MaterialApp(
+        debugShowCheckedModeBanner: false,
+        home: Scaffold(
+          body: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.error_outline, size: 56, color: Colors.red),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'Erreur d\'initialisation Firebase',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    firebaseInitError,
+                    textAlign: TextAlign.center,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    return;
+  }
 
   runApp(
     provider.MultiProvider(
@@ -85,6 +123,51 @@ class MyApp extends ConsumerWidget {
           if (!authService.isAuthenticated) {
             return const AuthScreen();
           }
+          if (!authService.isProfileLoaded) {
+            return const Scaffold(
+              body: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    CircularProgressIndicator(),
+                    SizedBox(height: 16),
+                    Text('Chargement du profil...'),
+                  ],
+                ),
+              ),
+            );
+          }
+          if (!authService.isAccountActive) {
+            return Scaffold(
+              body: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.block, size: 56, color: Colors.red),
+                      const SizedBox(height: 16),
+                      const Text(
+                        'Compte désactivé',
+                        style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                      ),
+                      const SizedBox(height: 8),
+                      const Text(
+                        'Votre compte a été désactivé par le Super Admin. Contactez un responsable de l\'association.',
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 20),
+                      ElevatedButton.icon(
+                        onPressed: () => authService.signOut(),
+                        icon: const Icon(Icons.logout),
+                        label: const Text('Se déconnecter'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }
           // Sinon afficher l'application principale
           return MainScreen();
         },
@@ -93,21 +176,45 @@ class MyApp extends ConsumerWidget {
   }
 }
 
-class MainScreen extends StatefulWidget {
+class MainScreen extends ConsumerStatefulWidget {
   @override
-  _MainScreenState createState() => _MainScreenState();
+  ConsumerState<MainScreen> createState() => _MainScreenState();
 }
 
-class _MainScreenState extends State<MainScreen> {
+class _MainScreenState extends ConsumerState<MainScreen> {
   int _selectedIndex = 0;
+  bool _isSearching = false;
+  final TextEditingController _searchController = TextEditingController();
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+
+  bool get _supportsSearch => _selectedIndex == 1 || _selectedIndex == 2;
+
+  StateProvider<String>? get _activeSearchProvider {
+    switch (_selectedIndex) {
+      case 1:
+        return adherentsSearchQueryProvider;
+      case 2:
+        return cotisationsSearchQueryProvider;
+      default:
+        return null;
+    }
+  }
+
+  String get _searchHint {
+    switch (_selectedIndex) {
+      case 1:
+        return 'Rechercher par nom, téléphone...';
+      case 2:
+        return 'Rechercher une cotisation...';
+      default:
+        return 'Rechercher...';
+    }
+  }
 
   final List<Widget> _screens = [
     DashboardScreen(),
     AdherentsScreen(),
     CotisationsScreen(),
-    PaiementsWizardScreen(),
-    ListePaiementsScreen(),
     BeneficesScreen(),
     RapportsScreen(),
     SettingsScreen(),
@@ -128,16 +235,6 @@ class _MainScreenState extends State<MainScreen> {
       'icon': Icons.account_balance_outlined,
       'selectedIcon': Icons.account_balance,
       'label': 'Cotisations',
-    },
-    {
-      'icon': Icons.payment_outlined,
-      'selectedIcon': Icons.payment,
-      'label': 'Nouveau Paiement',
-    },
-    {
-      'icon': Icons.history_outlined,
-      'selectedIcon': Icons.history,
-      'label': 'Historique',
     },
     {
       'icon': Icons.trending_up_outlined,
@@ -163,86 +260,246 @@ class _MainScreenState extends State<MainScreen> {
   }
 
   @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _startSearch() {
+    final provider = _activeSearchProvider;
+    if (provider == null) return;
+    _searchController.text = ref.read(provider);
+    setState(() {
+      _isSearching = true;
+    });
+  }
+
+  void _clearSearch() {
+    _searchController.clear();
+    final provider = _activeSearchProvider;
+    if (provider != null) {
+      ref.read(provider.notifier).state = '';
+    }
+    setState(() {});
+  }
+
+  void _stopSearch() {
+    _clearSearch();
+    setState(() {
+      _isSearching = false;
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
+    ref.listen<String>(adherentsSearchQueryProvider, (previous, next) {
+      if (_selectedIndex == 1 && next.isEmpty && _searchController.text.isNotEmpty) {
+        _searchController.clear();
+        setState(() {});
+      }
+    });
+
+    final showSearchField = _isSearching && _supportsSearch;
+    final authService = context.watch<AuthService>();
+
     return Scaffold(
       key: _scaffoldKey,
       appBar: CustomSliverAppBar(
         title: _getScreenTitle(),
+        titleWidget: showSearchField
+            ? AppBarSearchField(
+                controller: _searchController,
+                hintText: _searchHint,
+                onChanged: (value) {
+                  final provider = _activeSearchProvider;
+                  if (provider != null) {
+                    ref.read(provider.notifier).state = value;
+                  }
+                  setState(() {});
+                },
+              )
+            : null,
         isSliver: false,
-        leading: IconButton(
-          icon: const Icon(Icons.menu),
-          onPressed: () => _scaffoldKey.currentState?.openDrawer(),
-        ),
+        leading: showSearchField
+            ? IconButton(
+                icon: const Icon(Icons.arrow_back),
+                tooltip: 'Fermer la recherche',
+                onPressed: _stopSearch,
+              )
+            : IconButton(
+                icon: const Icon(Icons.menu),
+                onPressed: () => _scaffoldKey.currentState?.openDrawer(),
+              ),
+        actions: showSearchField
+            ? [
+                if (_searchController.text.isNotEmpty)
+                  IconButton(
+                    icon: const Icon(Icons.clear),
+                    tooltip: 'Effacer',
+                    onPressed: _clearSearch,
+                  )
+                else
+                  IconButton(
+                    icon: const Icon(Icons.close),
+                    tooltip: 'Fermer',
+                    onPressed: _stopSearch,
+                  ),
+              ]
+            : (_supportsSearch
+                ? [
+                    Tooltip(
+                      message: 'Rechercher',
+                      child: AppBarIconButton(
+                        icon: Icons.search,
+                        onTap: _startSearch,
+                      ),
+                    ),
+                  ]
+                : null),
       ),
       body: IndexedStack(
         index: _selectedIndex,
         children: _screens,
       ),
       drawer: Drawer(
-        child: ListView(
-          padding: EdgeInsets.zero,
+        child: Column(
           children: [
-            DrawerHeader(
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.primary,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+            Expanded(
+              child: ListView(
+                padding: EdgeInsets.zero,
                 children: [
-                  Icon(
-                    Icons.account_balance,
-                    size: 48,
-                    color: Theme.of(context).colorScheme.onPrimary,
-                  ),
-                  SizedBox(height: 16),
-                  Text(
-                    AppConstants.appName,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.onPrimary,
-                      fontSize: 24,
-                      fontWeight: FontWeight.bold,
+                  DrawerHeader(
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        Icon(
+                          Icons.account_balance,
+                          size: 34,
+                          color: Theme.of(context).colorScheme.onPrimary,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          AppConstants.appName,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.onPrimary,
+                            fontSize: 20,
+                            fontWeight: FontWeight.bold,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: 4),
+                        if (authService.user?.email != null)
+                          Text(
+                            authService.user!.email!,
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.onPrimary.withOpacity(0.85),
+                              fontSize: 12,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        const SizedBox(height: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: Theme.of(context).colorScheme.onPrimary.withOpacity(0.2),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            authService.userRole.label,
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.onPrimary,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  Text(
-                    'Gestion de cotisations',
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.onPrimary.withOpacity(0.8),
-                      fontSize: 14,
-                    ),
-                  ),
+                  ...List.generate(_drawerItems.length, (index) {
+                    final item = _drawerItems[index];
+                    final isSelected = _selectedIndex == index;
+                    return ListTile(
+                      leading: Icon(
+                        isSelected ? item['selectedIcon'] : item['icon'],
+                        color: isSelected
+                            ? Theme.of(context).colorScheme.primary
+                            : Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                      title: Text(
+                        item['label'],
+                        style: TextStyle(
+                          color: isSelected
+                              ? Theme.of(context).colorScheme.primary
+                              : Theme.of(context).colorScheme.onSurface,
+                          fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                        ),
+                      ),
+                      selected: isSelected,
+                      onTap: () {
+                        if (_selectedIndex != index) {
+                          _stopSearch();
+                          setState(() {
+                            _selectedIndex = index;
+                          });
+                        }
+                        Navigator.pop(context);
+                      },
+                    );
+                  }),
                 ],
               ),
             ),
-            ...List.generate(_drawerItems.length, (index) {
-              final item = _drawerItems[index];
-              final isSelected = _selectedIndex == index;
-              return ListTile(
-                leading: Icon(
-                  isSelected ? item['selectedIcon'] : item['icon'],
-                  color: isSelected 
-                    ? Theme.of(context).colorScheme.primary 
-                    : Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-                title: Text(
-                  item['label'],
+            const Divider(height: 1),
+            SafeArea(
+              top: false,
+              child: ListTile(
+                leading: const Icon(Icons.logout, color: Colors.red),
+                title: const Text(
+                  'Déconnexion',
                   style: TextStyle(
-                    color: isSelected 
-                      ? Theme.of(context).colorScheme.primary 
-                      : Theme.of(context).colorScheme.onSurface,
-                    fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                    color: Colors.red,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
-                selected: isSelected,
-                onTap: () {
-                  setState(() {
-                    _selectedIndex = index;
-                  });
-                  Navigator.pop(context);
-                },
-              );
-            }),
+                onTap: () => _confirmSignOut(context),
+              ),
+            ),
           ],
         ),
+      ),
+    );
+  }
+
+  void _confirmSignOut(BuildContext context) {
+    Navigator.pop(context);
+    showDialog(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Déconnexion'),
+        content: const Text('Êtes-vous sûr de vouloir vous déconnecter ?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Annuler'),
+          ),
+          TextButton(
+            onPressed: () async {
+              Navigator.pop(dialogContext);
+              await context.read<AuthService>().signOut();
+            },
+            child: const Text(
+              'Se déconnecter',
+              style: TextStyle(color: Colors.red),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -256,14 +513,10 @@ class _MainScreenState extends State<MainScreen> {
       case 2:
         return 'Cotisations';
       case 3:
-        return 'Nouveau Paiement';
-      case 4:
-        return 'Historique des Paiements';
-      case 5:
         return 'Bénéfices';
-      case 6:
+      case 4:
         return 'Rapports';
-      case 7:
+      case 5:
         return 'Paramètres';
       default:
         return '';

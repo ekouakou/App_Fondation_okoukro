@@ -209,6 +209,52 @@ flutter test
 flutter test --coverage
 ```
 
+## 🔐 Comptes, Rôles et Permissions (Firebase)
+
+L'application utilise **Firebase Authentication** et **Cloud Firestore** (`users/{uid}` + `firestore.rules`) pour contrôler les accès selon 3 niveaux :
+
+### Liste des accès
+
+| Type de compte | Nombre | Rôle Firestore (`users/{uid}.role`) | Attribution | Accès résumé |
+| --- | --- | --- | --- | --- |
+| **Super Admin** | 1 compte | `super_admin` | Email principal configuré (`ekouakou1er@gmail.com` dans [constants.dart](lib/utils/constants.dart) et [firestore.rules](firestore.rules)) | Accès complet (lecture, saisie, suppression, import/export DB, gestion des comptes et rôles) |
+| **Opérateur de saisie** | 2 comptes | `saisie` | Attribué par le Super Admin dans **Paramètres → Gestion des utilisateurs** | Consultation + ajout, modification, paiements, distribution de bénéfices et génération de rapports |
+| **Membre** | 1 compte par utilisateur | `membre` | Attribué automatiquement par défaut à chaque compte membre ou nouvelle inscription | **Consultation uniquement** (aucune création, modification, paiement ni suppression) |
+
+> **Note :** Si le compte Super Admin principal utilise une autre adresse email que `ekouakou1er@gmail.com`, mettez à jour `AppConstants.superAdminEmails` dans `lib/utils/constants.dart` et `isBootstrapSuperAdmin()` dans `firestore.rules`. Par sécurité, les mots de passe des comptes ne doivent pas être enregistrés dans ce fichier.
+
+### Ce que chaque rôle peut faire
+
+| Fonctionnalité / Écran | Membre (`membre`) | Opérateur de saisie (`saisie`) | Super Admin (`super_admin`) |
+| --- | :---: | :---: | :---: |
+| **Tableau de bord** : consulter statistiques, graphiques et retards | ✅ | ✅ | ✅ |
+| **Tableau de bord** : relances Appeler / WhatsApp et bouton *Procéder au paiement* | ❌ | ✅ | ✅ |
+| **Adhérents** : consulter la liste, rechercher, filtrer et voir les détails | ✅ | ✅ | ✅ |
+| **Adhérents** : ajouter, modifier, activer/désactiver, ajouter une cotisation | ❌ | ✅ | ✅ |
+| **Adhérents** : importer une liste, supprimer un adhérent, tout vider | ❌ | ❌ | ✅ |
+| **Cotisations** : consulter par année et par onglet (*Non débutés / Partiels / Soldés*) | ✅ | ✅ | ✅ |
+| **Cotisations** : créer (individuelle / globale), modifier, effectuer un paiement | ❌ | ✅ | ✅ |
+| **Cotisations** : supprimer une cotisation non payée | ❌ | ❌ | ✅ |
+| **Bénéfices** : consulter les bénéfices et détails des parts | ✅ | ✅ | ✅ |
+| **Bénéfices** : ajouter, modifier, distribuer un bénéfice | ❌ | ✅ | ✅ |
+| **Bénéfices** : supprimer un bénéfice | ❌ | ❌ | ✅ |
+| **Rapports** : consulter et exporter (PDF / mode simple) | ✅ | ✅ | ✅ |
+| **Rapports** : générer, modifier, dupliquer un rapport | ❌ | ✅ | ✅ |
+| **Rapports** : supprimer un rapport | ❌ | ❌ | ✅ |
+| **Paramètres** : langue, thème, taille du texte, infos du compte, déconnexion | ✅ | ✅ | ✅ |
+| **Paramètres** : export/import CSV, sauvegarde/restauration, effacer toutes les données | ❌ | ❌ | ✅ |
+| **Paramètres → Gestion des utilisateurs** : créer des comptes, changer les rôles, activer/désactiver | ❌ | ❌ | ✅ |
+
+### Activation des comptes déjà créés dans Firebase
+
+1. **Déployer les règles Firestore** : copiez le contenu de `firestore.rules` dans **Firebase Console → Firestore Database → Règles** puis cliquez sur **Publier** (ou exécutez `firebase deploy --only firestore:rules`).
+2. **Connexion du Super Admin** : connectez-vous avec le compte Super Admin ; son document `users/{uid}` avec `role: "super_admin"` est créé automatiquement.
+3. **Attribution des 2 comptes de saisie** :
+   - Faites connecter chaque opérateur une première fois (son profil `users/{uid}` est créé avec le rôle `membre` par défaut).
+   - Depuis le compte Super Admin, ouvrez **Paramètres → Gestion des utilisateurs**, puis passez ces 2 comptes au rôle **Opérateur de saisie**.
+   - *(Alternative)* Dans **Firebase Console → Firestore Database → `users/{uid}`**, définissez `role` à `"saisie"` et `actif` à `true`.
+4. **Comptes membres** : tous les autres comptes existants ou créés via l'écran de connexion reçoivent automatiquement le rôle `membre` (lecture seule).
+
 ## 📦 Build pour la Production
 
 ### Android

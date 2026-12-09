@@ -3,7 +3,10 @@ import '../models/paiement.dart';
 import '../services/firebase_service.dart';
 
 class PaiementNotifier extends StateNotifier<AsyncValue<List<Paiement>>> {
-  PaiementNotifier() : super(const AsyncValue.loading());
+  PaiementNotifier() : super(const AsyncValue.loading()) {
+    // Charger les paiements automatiquement à la création
+    loadPaiements();
+  }
 
   Future<void> loadPaiements() async {
     try {

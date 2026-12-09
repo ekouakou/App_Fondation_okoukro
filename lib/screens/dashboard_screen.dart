@@ -3,6 +3,7 @@ import '../config/app_dimensions.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:provider/provider.dart' as provider;
 import 'package:url_launcher/url_launcher.dart';
 import '../models/adherent.dart';
 import '../models/cotisation.dart';
@@ -12,6 +13,7 @@ import '../providers/adherent_provider.dart';
 import '../providers/cotisation_provider.dart';
 import '../providers/paiement_provider.dart';
 import '../providers/benefice_provider.dart';
+import '../services/auth_service.dart';
 import '../services/theme_service.dart';
 import '../config/app_colors.dart';
 import '../utils/constants.dart';
@@ -19,6 +21,8 @@ import '../widgets/loading_widget.dart';
 import '../widgets/empty_state_widget.dart';
 import '../widgets/custom_tab_bar.dart';
 import '../widgets/bottom_sheets/reusable_bottom_sheet.dart';
+import '../widgets/components/year_selector_pill.dart';
+import 'cotisations_screen.dart';
 
 class DashboardScreen extends ConsumerStatefulWidget {
   @override
@@ -26,21 +30,37 @@ class DashboardScreen extends ConsumerStatefulWidget {
 }
 
 class _DashboardScreenState extends ConsumerState<DashboardScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   int anneeSelectionnee = DateTime.now().year;
   late TabController _tabController;
   final ThemeService _themeService = ThemeService();
+
+  // File d'envoi groupé WhatsApp (voir section FAB plus bas).
+  List<Map<String, dynamic>> _fileEnvoiWhatsApp = [];
+  int _indexEnvoiWhatsApp = 0;
+  bool _attenteRetourWhatsApp = false;
+  ValueNotifier<_EtatEnvoiWhatsApp>? _etatEnvoiWhatsApp;
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
+    WidgetsBinding.instance.addObserver(this);
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _tabController.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    super.didChangeAppLifecycleState(state);
+    if (state == AppLifecycleState.resumed) {
+      _avancerFileEnvoiWhatsApp();
+    }
   }
 
   @override
@@ -50,6 +70,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
     final paiementsAsync = ref.watch(paiementProvider);
     final beneficesAsync = ref.watch(beneficeProvider);
     final isDarkMode = _themeService.isDarkMode;
+    final canWrite = provider.Provider.of<AuthService>(context).canWrite;
 
     return Scaffold(
       backgroundColor:
@@ -75,11 +96,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
           ),
         ),
       ),
-      floatingActionButton: _buildWhatsAppFAB(
-        adherentsAsync.value ?? [],
-        cotisationsAsync.value ?? [],
-        paiementsAsync.value ?? [],
-      ),
+      floatingActionButton: canWrite
+          ? _buildWhatsAppFAB(
+              adherentsAsync.value ?? [],
+              cotisationsAsync.value ?? [],
+              paiementsAsync.value ?? [],
+            )
+          : null,
     );
   }
 
@@ -218,52 +241,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
               ),
             ],
           ),
-          _buildYearPill(),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildYearPill() {
-    final isDarkMode = _themeService.isDarkMode;
-    return Container(
-      padding: EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-      decoration: BoxDecoration(
-        color: AppColors.getSurfaceColor(isDarkMode),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.getBorderColor(isDarkMode)),
-        boxShadow: AppDimensions.getBottomSheetShadow(context),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _buildYearArrow(Icons.chevron_left_rounded,
-              () => setState(() => anneeSelectionnee--)),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            child: Text(
-              '$anneeSelectionnee',
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-                color: AppColors.getTextColor(isDarkMode),
-              ),
-            ),
+          YearSelectorPill(
+            selectedYear: anneeSelectionnee,
+            onPrevious: () => setState(() => anneeSelectionnee--),
+            onNext: () => setState(() => anneeSelectionnee++),
           ),
-          _buildYearArrow(Icons.chevron_right_rounded,
-              () => setState(() => anneeSelectionnee++)),
         ],
-      ),
-    );
-  }
-
-  Widget _buildYearArrow(IconData icon, VoidCallback onTap) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
-      child: Padding(
-        padding: const EdgeInsets.all(4),
-        child: Icon(icon, size: 18, color: AppColors.primary),
       ),
     );
   }
@@ -973,6 +956,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
   Widget _buildRetardTab(List<Adherent> adherents, List<Cotisation> cotisations,
       List<Paiement> paiements) {
     final isDarkMode = _themeService.isDarkMode;
+    final canWrite = provider.Provider.of<AuthService>(context).canWrite;
     final adherentsRetard =
         _getAdherentsRetard(adherents, cotisations, paiements);
 
@@ -998,6 +982,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                   (item['totalPaye'] / item['montantTotal'] * 100);
               final isExpanded = item['_expanded'] == true;
               final initiales = _getInitiales(adherent);
+              final aucunPaiement = (item['totalPaye'] as int) <= 0;
 
               return AnimatedContainer(
                 duration: Duration(milliseconds: 250),
@@ -1012,8 +997,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                   color: Colors.transparent,
                   child: InkWell(
                     borderRadius: BorderRadius.circular(18),
-                    onTap: () =>
-                        setStateLocal(() => item['_expanded'] = !isExpanded),
+                    onTap: () => setStateLocal(() {
+                      final nouvelEtat = !isExpanded;
+                      for (var autre in adherentsRetard) {
+                        autre['_expanded'] = false;
+                      }
+                      item['_expanded'] = nouvelEtat;
+                    }),
                     child: Padding(
                       padding: EdgeInsets.all(14),
                       child: Column(
@@ -1081,24 +1071,26 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                               ),
                             ],
                           ),
-                          SizedBox(height: 12),
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(5),
-                            child: LinearProgressIndicator(
-                              value: (pourcentagePaye / 100).clamp(0, 1),
-                              minHeight: 6,
-                              backgroundColor: isDarkMode
-                                  ? Colors.white12
-                                  : Colors.grey.shade200,
-                              valueColor: AlwaysStoppedAnimation(
-                                pourcentagePaye >= 50
-                                    ? AppColors.success
-                                    : pourcentagePaye >= 25
-                                        ? AppColors.warning
-                                        : AppColors.error,
+                          if (!aucunPaiement) ...[
+                            SizedBox(height: 12),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(5),
+                              child: LinearProgressIndicator(
+                                value: (pourcentagePaye / 100).clamp(0, 1),
+                                minHeight: 6,
+                                backgroundColor: isDarkMode
+                                    ? Colors.white12
+                                    : Colors.grey.shade200,
+                                valueColor: AlwaysStoppedAnimation(
+                                  pourcentagePaye >= 50
+                                      ? AppColors.success
+                                      : pourcentagePaye >= 25
+                                          ? AppColors.warning
+                                          : AppColors.error,
+                                ),
                               ),
                             ),
-                          ),
+                          ],
                           if (isExpanded) ...[
                             SizedBox(height: 14),
                             Row(
@@ -1116,6 +1108,117 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                                         item['montantDu'], AppColors.error)),
                               ],
                             ),
+                            SizedBox(height: 14),
+                            Divider(
+                                height: 1,
+                                color: AppColors.getBorderColor(isDarkMode)),
+                            SizedBox(height: 12),
+                            _buildRetardInfoRow(
+                              Icons.phone_outlined,
+                              adherent.telephone.trim().isEmpty
+                                  ? 'Numéro manquant'
+                                  : adherent.telephone,
+                              isDarkMode,
+                            ),
+                            SizedBox(height: 8),
+                            _buildRetardInfoRow(
+                              Icons.history_rounded,
+                              _dernierPaiementTexte(
+                                  item['paiements'] as List<Paiement>),
+                              isDarkMode,
+                            ),
+                            if (canWrite) ...[
+                              SizedBox(height: 14),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: OutlinedButton.icon(
+                                      onPressed:
+                                          adherent.telephone.trim().isEmpty
+                                              ? null
+                                              : () => _appelerAdherent(
+                                                  adherent.telephone),
+                                      icon: Icon(Icons.call_rounded, size: 16),
+                                      label: Text('Appeler'),
+                                      style: OutlinedButton.styleFrom(
+                                        padding:
+                                            EdgeInsets.symmetric(vertical: 10),
+                                        shape: RoundedRectangleBorder(
+                                            borderRadius:
+                                                BorderRadius.circular(10)),
+                                      ),
+                                    ),
+                                  ),
+                                  SizedBox(width: 10),
+                                  Expanded(
+                                    child: ElevatedButton.icon(
+                                      onPressed:
+                                          adherent.telephone.trim().isEmpty
+                                              ? null
+                                              : () {
+                                                  final message =
+                                                      _genererMessageWhatsApp(
+                                                          adherent,
+                                                          item['montantTotal']
+                                                              as int,
+                                                          item['totalPaye']
+                                                              as int,
+                                                          item['montantDu']
+                                                              as int);
+                                                  _envoyerMessageWhatsApp(
+                                                      adherent.telephone,
+                                                      message);
+                                                },
+                                      icon: Icon(Icons.chat_rounded, size: 16),
+                                      label: Text('WhatsApp'),
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: Color(0xFF25D366),
+                                        foregroundColor: Colors.white,
+                                        padding:
+                                            EdgeInsets.symmetric(vertical: 10),
+                                        shape: RoundedRectangleBorder(
+                                            borderRadius:
+                                                BorderRadius.circular(10)),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              SizedBox(height: 10),
+                              SizedBox(
+                                width: double.infinity,
+                                child: ElevatedButton.icon(
+                                  onPressed: () {
+                                    final cotisation =
+                                        item['cotisation'] as Cotisation;
+                                    showDialog(
+                                      context: context,
+                                      builder: (_) => PaymentDialog(
+                                        cotisation: cotisation,
+                                        adherent: adherent,
+                                      ),
+                                    ).then((_) {
+                                      ref
+                                          .read(cotisationProvider.notifier)
+                                          .loadCotisations();
+                                      ref
+                                          .read(paiementProvider.notifier)
+                                          .loadPaiements();
+                                    });
+                                  },
+                                  icon: Icon(Icons.payments_rounded, size: 16),
+                                  label: Text('Procéder au paiement'),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: AppColors.primary,
+                                    foregroundColor: Colors.white,
+                                    padding: EdgeInsets.symmetric(vertical: 11),
+                                    shape: RoundedRectangleBorder(
+                                        borderRadius:
+                                            BorderRadius.circular(10)),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ],
                         ],
                       ),
@@ -1147,6 +1250,71 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
         ),
       ],
     );
+  }
+
+  Widget _buildRetardInfoRow(IconData icon, String texte, bool isDarkMode) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 15, color: Colors.grey.shade500),
+        SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            texte,
+            style: TextStyle(
+              fontSize: 12.5,
+              color: AppColors.getTextColor(isDarkMode,
+                  type: TextType.secondary),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  String _dernierPaiementTexte(List<Paiement> paiements) {
+    if (paiements.isEmpty) {
+      return 'Aucun paiement enregistré pour $anneeSelectionnee';
+    }
+
+    var dernier = paiements.first;
+    for (var p in paiements) {
+      if (p.datePaiement.isAfter(dernier.datePaiement)) dernier = p;
+    }
+
+    final formatCurrency = NumberFormat.currency(
+      locale: 'fr_FR',
+      symbol: 'FCFA',
+      decimalDigits: 0,
+    );
+
+    return 'Dernier paiement : ${formatCurrency.format(dernier.montantVerse)} '
+        '· ${DateFormat('dd MMM yyyy', 'fr').format(dernier.datePaiement)} '
+        '(${dernier.methodeFormate})';
+  }
+
+  Future<void> _appelerAdherent(String telephone) async {
+    final numero = telephone.trim();
+    if (numero.isEmpty) return;
+
+    final uri = Uri(scheme: 'tel', path: numero);
+    bool lance = false;
+    try {
+      lance = await launchUrl(uri);
+    } catch (_) {
+      lance = false;
+    }
+
+    if (!mounted) return;
+
+    if (!lance) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Impossible de lancer l\'appel vers $numero.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
   }
 
   String _getInitiales(Adherent adherent) {
@@ -1207,9 +1375,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
         if (totalPaye < montantDu) {
           adherentsRetard.add({
             'adherent': adherent,
+            'cotisation': cotisationAnnee,
             'montantDu': montantDu - totalPaye,
             'totalPaye': totalPaye,
             'montantTotal': montantDu,
+            'paiements': paiementAnnee,
           });
         }
       }
@@ -1218,101 +1388,411 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
     return adherentsRetard;
   }
 
-  Future<void> _envoyerMessagesWhatsApp(
-      List<Map<String, dynamic>> adherentsRetard) async {
-    for (var item in adherentsRetard) {
-      final adherent = item['adherent'] as Adherent;
-      final montantTotal = item['montantTotal'] as int;
-      final totalPaye = item['totalPaye'] as int;
-      final montantDu = item['montantDu'] as int;
+  void _envoyerMessagesWhatsApp(
+      List<Map<String, dynamic>> adherentsRetard) {
+    final isDarkMode = _themeService.isDarkMode;
+    final valides = adherentsRetard
+        .where((item) => (item['adherent'] as Adherent).telephone
+            .trim()
+            .isNotEmpty)
+        .length;
+    final ignores = adherentsRetard.length - valides;
 
-      final message =
-          _genererMessageWhatsApp(adherent, montantTotal, totalPaye, montantDu);
-      await _envoyerMessageWhatsApp(adherent.telephone, message);
-      await Future.delayed(Duration(milliseconds: 500));
+    ReusableBottomSheet.show(
+      context: context,
+      title: 'Relancer par WhatsApp',
+      subtitle: '$valides adhérent(s) seront contactés',
+      icon: Icons.chat_rounded,
+      iconColor: Color(0xFF25D366),
+      iconBackgroundColor: Color(0xFF25D366).withOpacity(0.1),
+      initialChildSize: 0.4,
+      minChildSize: 0.3,
+      maxChildSize: 0.6,
+      content: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 8.0),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'WhatsApp va s\'ouvrir automatiquement pour chaque adhérent, l\'un après l\'autre. Appuyez sur "Envoyer" dans WhatsApp puis revenez sur l\'application : le contact suivant s\'ouvrira tout seul.',
+              style: TextStyle(
+                fontSize: 13,
+                color: AppColors.getTextColor(isDarkMode,
+                    type: TextType.secondary),
+              ),
+            ),
+            if (ignores > 0) ...[
+              SizedBox(height: 8),
+              Text(
+                '$ignores adhérent(s) ignoré(s) (numéro manquant)',
+                style: TextStyle(fontSize: 12, color: AppColors.error),
+              ),
+            ],
+            SizedBox(height: 18),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: valides == 0
+                    ? null
+                    : () {
+                        Navigator.of(context).pop();
+                        _demarrerEnvoiGroupeWhatsApp(adherentsRetard);
+                      },
+                icon: Icon(Icons.send_rounded, size: 18),
+                label: Text('Démarrer l\'envoi ($valides)'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Color(0xFF25D366),
+                  foregroundColor: Colors.white,
+                  padding: EdgeInsets.symmetric(vertical: 14),
+                  shape:
+                      RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _demarrerEnvoiGroupeWhatsApp(
+      List<Map<String, dynamic>> adherentsRetard) {
+    final file = adherentsRetard
+        .where((item) => (item['adherent'] as Adherent).telephone
+            .trim()
+            .isNotEmpty)
+        .toList();
+    final ignores = adherentsRetard.length - file.length;
+
+    if (file.isEmpty) return;
+
+    final premier = file.first['adherent'] as Adherent;
+
+    _fileEnvoiWhatsApp = file;
+    _indexEnvoiWhatsApp = 0;
+    _attenteRetourWhatsApp = false;
+    _etatEnvoiWhatsApp = ValueNotifier(_EtatEnvoiWhatsApp(
+      total: file.length,
+      index: 0,
+      nomActuel: '${premier.prenom} ${premier.nom}',
+      termine: false,
+      ignores: ignores,
+    ));
+
+    _afficherProgressionEnvoiWhatsApp();
+    _envoyerProchainMessageFile();
+  }
+
+  void _afficherProgressionEnvoiWhatsApp() {
+    final isDarkMode = _themeService.isDarkMode;
+    final notifier = _etatEnvoiWhatsApp!;
+
+    ReusableBottomSheet.show(
+      context: context,
+      title: 'Envoi des relances WhatsApp',
+      subtitle: 'Un contact à la fois',
+      icon: Icons.chat_rounded,
+      iconColor: Color(0xFF25D366),
+      iconBackgroundColor: Color(0xFF25D366).withOpacity(0.1),
+      initialChildSize: 0.4,
+      minChildSize: 0.3,
+      maxChildSize: 0.6,
+      content: ValueListenableBuilder<_EtatEnvoiWhatsApp>(
+        valueListenable: notifier,
+        builder: (context, etat, _) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 8.0),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: etat.termine
+                  ? [
+                      Row(
+                        children: [
+                          Icon(Icons.check_circle_rounded,
+                              color: Colors.green),
+                          SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Relance terminée (${etat.total} message(s) ouvert(s))',
+                              style: TextStyle(fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (etat.ignores > 0) ...[
+                        SizedBox(height: 8),
+                        Text(
+                          '${etat.ignores} adhérent(s) ignoré(s) (numéro manquant)',
+                          style:
+                              TextStyle(fontSize: 12.5, color: AppColors.error),
+                        ),
+                      ],
+                      SizedBox(height: 16),
+                      SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton(
+                          onPressed: () => Navigator.of(context).pop(),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.primary,
+                            foregroundColor: Colors.white,
+                            padding: EdgeInsets.symmetric(vertical: 12),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12)),
+                          ),
+                          child: Text('Fermer'),
+                        ),
+                      ),
+                    ]
+                  : [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'Contact ${etat.index + 1} / ${etat.total}',
+                            style: TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          Flexible(
+                            child: Text(
+                              etat.nomActuel,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.right,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: AppColors.getTextColor(isDarkMode,
+                                    type: TextType.secondary),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      SizedBox(height: 10),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: LinearProgressIndicator(
+                          value: etat.total == 0 ? 0 : etat.index / etat.total,
+                          minHeight: 8,
+                          backgroundColor: AppColors.getBorderColor(isDarkMode),
+                          color: Color(0xFF25D366),
+                        ),
+                      ),
+                      SizedBox(height: 14),
+                      Text(
+                        'WhatsApp s\'est ouvert avec le message pré-rempli. Appuyez sur "Envoyer" dans WhatsApp puis revenez ici : le contact suivant s\'ouvrira automatiquement.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: AppColors.getTextColor(isDarkMode,
+                              type: TextType.secondary),
+                        ),
+                      ),
+                      SizedBox(height: 16),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: _arreterEnvoiGroupeWhatsApp,
+                              child: Text('Arrêter'),
+                            ),
+                          ),
+                          SizedBox(width: 10),
+                          Expanded(
+                            child: ElevatedButton(
+                              onPressed: _avancerFileEnvoiWhatsApp,
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: Color(0xFF25D366),
+                                foregroundColor: Colors.white,
+                              ),
+                              child: Text('Contact suivant'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+            ),
+          );
+        },
+      ),
+    ).whenComplete(() {
+      if (!_etatEnvoiWhatsApp!.value.termine) {
+        _nettoyerFileEnvoiWhatsApp();
+      }
+    });
+  }
+
+  Future<void> _envoyerProchainMessageFile() async {
+    final notifier = _etatEnvoiWhatsApp;
+    if (notifier == null) return;
+
+    if (_indexEnvoiWhatsApp >= _fileEnvoiWhatsApp.length) {
+      notifier.value = notifier.value
+          .copyWith(index: _fileEnvoiWhatsApp.length, termine: true);
+      return;
+    }
+
+    final item = _fileEnvoiWhatsApp[_indexEnvoiWhatsApp];
+    final adherent = item['adherent'] as Adherent;
+    final message = _genererMessageWhatsApp(adherent,
+        item['montantTotal'] as int, item['totalPaye'] as int,
+        item['montantDu'] as int);
+
+    notifier.value = notifier.value.copyWith(
+      index: _indexEnvoiWhatsApp,
+      nomActuel: '${adherent.prenom} ${adherent.nom}',
+    );
+
+    _attenteRetourWhatsApp = true;
+    final envoye = await _envoyerMessageWhatsApp(adherent.telephone, message);
+
+    // Si WhatsApp n'a pas pu s'ouvrir, l'app n'a jamais quitté le premier
+    // plan : il n'y aura pas de retour à détecter, donc on avance seul.
+    if (!envoye) {
+      _avancerFileEnvoiWhatsApp();
+    }
+  }
+
+  void _avancerFileEnvoiWhatsApp() {
+    if (!_attenteRetourWhatsApp) return;
+    _attenteRetourWhatsApp = false;
+    _indexEnvoiWhatsApp++;
+    Future.delayed(Duration(milliseconds: 500), () {
+      if (!mounted) return;
+      _envoyerProchainMessageFile();
+    });
+  }
+
+  void _nettoyerFileEnvoiWhatsApp() {
+    _attenteRetourWhatsApp = false;
+    _fileEnvoiWhatsApp = [];
+  }
+
+  void _arreterEnvoiGroupeWhatsApp() {
+    _nettoyerFileEnvoiWhatsApp();
+    if (Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
     }
   }
 
   String _genererMessageWhatsApp(
       Adherent adherent, int montantTotal, int totalPaye, int montantDu) {
-    final formatCurrency =
-        NumberFormat.currency(locale: 'fr_FR', symbol: 'FCFA');
+    final formatCurrency = NumberFormat.currency(
+      locale: 'fr_FR',
+      symbol: 'FCFA',
+      decimalDigits: 0,
+    );
+    final tauxPaiement = montantTotal > 0
+        ? (totalPaye / montantTotal * 100).clamp(0, 100).toDouble()
+        : 0.0;
+
+    String ligne(String label, String valeur) =>
+        '${label.padRight(14)}: $valeur';
+
+    const separateur = '━━━━━━━━━━━━━━━━━━━━';
 
     return '''
-📢 *Rappel de cotisation - Fondation Okoukro*
+$separateur
+📢 *RAPPEL DE COTISATION*
+Fondation Okoukro
+$separateur
 
-Cher(ère) *${adherent.prenom} ${adherent.nom}*,
+Bonjour *${adherent.prenom} ${adherent.nom}*,
 
-Voici un récapitulatif de votre situation de cotisation pour l'année *$anneeSelectionnee* :
+Voici votre situation de cotisation pour l'année *$anneeSelectionnee* :
 
-💰 *Montant total de la cotisation :* ${formatCurrency.format(montantTotal)}
-✅ *Montant déjà payé :* ${formatCurrency.format(totalPaye)}
-⏳ *Reste à payer :* ${formatCurrency.format(montantDu)}
+```
+${ligne('Montant total', formatCurrency.format(montantTotal))}
+${ligne('Montant payé', formatCurrency.format(totalPaye))}
+${ligne('Reste à payer', formatCurrency.format(montantDu))}
+```
 
-📊 *Taux de paiement :* ${(totalPaye / montantTotal * 100).toStringAsFixed(1)}%
+📊 *Taux de paiement : ${tauxPaiement.toStringAsFixed(0)}%*
+${_barreDeProgression(tauxPaiement)}
 
-Nous vous remercions pour votre contribution à notre association. Pour régulariser votre situation, merci de nous contacter.
+$separateur
 
-🙏 *Fondation Okoukro - Ensemble pour l'avenir*
+Merci de régulariser votre situation dans les meilleurs délais.
+Pour toute question, n'hésitez pas à nous contacter.
+
+🙏 _Fondation Okoukro - Ensemble pour l'avenir_
     ''';
   }
 
-  Future<void> _envoyerMessageWhatsApp(String telephone, String message) async {
-    try {
-      String cleanPhone = telephone.replaceAll(RegExp(r'[^\d+]'), '');
+  /// Barre visuelle (texte) représentant le taux de paiement, ex: [███████░░░░░░░].
+  String _barreDeProgression(double pourcentage) {
+    const largeur = 14;
+    final rempli = (pourcentage / 100 * largeur).round().clamp(0, largeur);
+    return '[${'█' * rempli}${'░' * (largeur - rempli)}]';
+  }
 
-      if (!cleanPhone.startsWith('+')) {
-        cleanPhone = '+225$cleanPhone';
-      }
+  /// Formate un numéro de téléphone ivoirien pour wa.me : indicatif 225 +
+  /// les 10 chiffres du numéro (le préfixe opérateur 01/05/07 fait partie
+  /// du numéro depuis le passage à 10 chiffres et ne doit pas être retiré).
+  /// Retourne null si le numéro est vide ou n'a pas la bonne longueur.
+  String? _formaterNumeroWhatsApp(String telephone) {
+    var chiffres = telephone.replaceAll(RegExp(r'[^\d]'), '');
+    if (chiffres.isEmpty) return null;
 
-      String encodedMessage = Uri.encodeComponent(message);
-      final whatsappUrl = 'https://wa.me/$cleanPhone?text=$encodedMessage';
+    if (!chiffres.startsWith('225')) {
+      chiffres = '225$chiffres';
+    }
 
-      final uri = Uri.parse(whatsappUrl);
-      await launchUrl(
-        uri,
-        mode: LaunchMode.externalApplication,
-      );
+    if (chiffres.length != 13) return null;
 
+    return chiffres;
+  }
+
+  Future<bool> _envoyerMessageWhatsApp(String telephone, String message) async {
+    final numeroWhatsApp = _formaterNumeroWhatsApp(telephone);
+
+    if (numeroWhatsApp == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Message WhatsApp envoyé à $cleanPhone'),
+          content: Text('Numéro de téléphone invalide : "$telephone"'),
+          backgroundColor: Colors.red,
+          duration: Duration(seconds: 3),
+        ),
+      );
+      return false;
+    }
+
+    final encodedMessage = Uri.encodeComponent(message);
+    final uri =
+        Uri.parse('https://wa.me/$numeroWhatsApp?text=$encodedMessage');
+
+    bool envoye = false;
+    try {
+      envoye = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      envoye = false;
+    }
+
+    if (!mounted) return envoye;
+
+    if (envoye) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('WhatsApp ouvert pour +$numeroWhatsApp'),
           backgroundColor: Colors.green,
           duration: Duration(seconds: 2),
         ),
       );
-    } catch (e) {
-      bool isEmulator = false;
-
-      if (e.toString().contains('Unable to establish connection') ||
-          e.toString().contains('unavailable') ||
-          e.toString().contains('ActivityNotFoundError')) {
-        isEmulator = true;
-      }
-
-      String errorMessage = isEmulator
-          ? 'WhatsApp n\'est pas disponible sur l\'émulateur. Sur un appareil réel, le message serait envoyé.'
-          : 'Impossible de se connecter à WhatsApp. Vérifiez que l\'application est installée.';
-
+    } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(errorMessage),
-          backgroundColor: isEmulator ? Colors.orange : Colors.red,
-          duration: Duration(seconds: isEmulator ? 4 : 3),
-          action: isEmulator
-              ? SnackBarAction(
-                  label: 'Copier message',
-                  textColor: Colors.white,
-                  onPressed: () => _copierMessageDansPressePapiers(message),
-                )
-              : SnackBarAction(
-                  label: 'OK',
-                  textColor: Colors.white,
-                  onPressed: () {},
-                ),
+          content: Text(
+              'Impossible d\'ouvrir WhatsApp. Vérifiez que l\'application est installée.'),
+          backgroundColor: Colors.red,
+          duration: Duration(seconds: 4),
+          action: SnackBarAction(
+            label: 'Copier message',
+            textColor: Colors.white,
+            onPressed: () => _copierMessageDansPressePapiers(message),
+          ),
         ),
       );
     }
+
+    return envoye;
   }
 
   Future<void> _copierMessageDansPressePapiers(String message) async {
@@ -1331,5 +1811,33 @@ Nous vous remercions pour votre contribution à notre association. Pour régular
     await ref.read(cotisationProvider.notifier).loadCotisations();
     await ref.read(paiementProvider.notifier).loadPaiements();
     await ref.read(beneficeProvider.notifier).loadBenefices();
+  }
+}
+
+/// État de la file d'envoi groupé WhatsApp, affiché dans la feuille de
+/// progression (voir _afficherProgressionEnvoiWhatsApp).
+class _EtatEnvoiWhatsApp {
+  final int total;
+  final int index;
+  final String nomActuel;
+  final bool termine;
+  final int ignores;
+
+  const _EtatEnvoiWhatsApp({
+    required this.total,
+    required this.index,
+    required this.nomActuel,
+    required this.termine,
+    required this.ignores,
+  });
+
+  _EtatEnvoiWhatsApp copyWith({int? index, String? nomActuel, bool? termine}) {
+    return _EtatEnvoiWhatsApp(
+      total: total,
+      index: index ?? this.index,
+      nomActuel: nomActuel ?? this.nomActuel,
+      termine: termine ?? this.termine,
+      ignores: ignores,
+    );
   }
 }

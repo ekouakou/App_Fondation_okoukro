@@ -1,45 +1,111 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Règles pour la collection des adhérents
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Email(s) configuré(s) comme Super Admin par défaut
+    function isBootstrapSuperAdmin() {
+      return isAuthenticated() &&
+        request.auth.token.email != null &&
+        request.auth.token.email.lower() in ['ekouakou1er@gmail.com'];
+    }
+
+    function userDocExists() {
+      return isAuthenticated() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isActiveUser() {
+      return isAuthenticated() && (
+        isBootstrapSuperAdmin() ||
+        !userDocExists() ||
+        userData().actif == true
+      );
+    }
+
+    function isSuperAdmin() {
+      return isAuthenticated() && (
+        isBootstrapSuperAdmin() ||
+        (userDocExists() && userData().actif == true && userData().role == 'super_admin')
+      );
+    }
+
+    // Saisie : ajout et modification (sans suppression ni gestion des comptes)
+    function canWriteData() {
+      return isSuperAdmin() || (
+        userDocExists() &&
+        userData().actif == true &&
+        userData().role in ['saisie', 'super_admin']
+      );
+    }
+
+    // Profils et rôles utilisateurs
+    match /users/{userId} {
+      allow read: if isAuthenticated() && (request.auth.uid == userId || isSuperAdmin());
+      allow create: if isAuthenticated() && (
+        (request.auth.uid == userId && (
+          isBootstrapSuperAdmin() ||
+          (request.resource.data.role == 'membre' && request.resource.data.actif == true)
+        )) ||
+        isSuperAdmin()
+      );
+      allow update: if isSuperAdmin() || (
+        isAuthenticated() &&
+        request.auth.uid == userId &&
+        request.resource.data.role == resource.data.role &&
+        request.resource.data.actif == resource.data.actif
+      );
+      allow delete: if isSuperAdmin();
+    }
+
+    // Adhérents
     match /adherents/{adherentId} {
-      allow read, write: if request.auth != null;
-      allow get: if request.auth != null;
-      allow list: if request.auth != null;
+      allow read: if isActiveUser();
+      allow create, update: if canWriteData();
+      allow delete: if isSuperAdmin();
     }
-    
-    // Règles pour la collection des cotisations
+
+    // Cotisations
     match /cotisations/{cotisationId} {
-      allow read, write: if request.auth != null;
-      allow get: if request.auth != null;
-      allow list: if request.auth != null;
+      allow read: if isActiveUser();
+      allow create, update: if canWriteData();
+      allow delete: if isSuperAdmin();
     }
-    
-    // Règles pour la collection des paiements
+
+    // Paiements
     match /paiements/{paiementId} {
-      allow read, write: if request.auth != null;
-      allow get: if request.auth != null;
-      allow list: if request.auth != null;
+      allow read: if isActiveUser();
+      allow create, update: if canWriteData();
+      allow delete: if isSuperAdmin();
     }
-    
-    // Règles pour la collection des bénéfices
+
+    // Bénéfices et parts distribuées
     match /benefices/{beneficeId} {
-      allow read, write: if request.auth != null;
-      allow get: if request.auth != null;
-      allow list: if request.auth != null;
+      allow read: if isActiveUser();
+      allow create, update: if canWriteData();
+      allow delete: if isSuperAdmin();
+
+      match /parts/{partId} {
+        allow read: if isActiveUser();
+        allow create, update: if canWriteData();
+        allow delete: if isSuperAdmin();
+      }
     }
-    
-    // Règles pour la collection des rapports
+
+    // Rapports
     match /rapports/{rapportId} {
-      allow read, write: if request.auth != null;
-      allow get: if request.auth != null;
-      allow list: if request.auth != null;
-      allow create: if request.auth != null;
-      allow update: if request.auth != null;
-      allow delete: if request.auth != null;
+      allow read: if isActiveUser();
+      allow create, update: if canWriteData();
+      allow delete: if isSuperAdmin();
     }
-    
-    // Règles par défaut - refuser l'accès
+
+    // Règle par défaut - refuser tout autre accès
     match /{document=**} {
       allow read, write: if false;
     }

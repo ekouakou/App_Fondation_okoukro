@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../models/app_user.dart';
 import '../services/database_service.dart';
 import '../services/auth_service.dart';
 import '../services/theme_service.dart';
 import '../utils/constants.dart';
+import 'users_management_screen.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   @override
@@ -43,6 +45,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final authService = context.watch<AuthService>();
+
     return Scaffold(
       body: ListView(
         padding: EdgeInsets.all(16),
@@ -51,8 +55,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           SizedBox(height: 24),
           _buildAccountSection(),
           SizedBox(height: 24),
-          _buildDataSection(),
-          SizedBox(height: 24),
+          if (authService.isSuperAdmin) ...[
+            _buildDataSection(),
+            SizedBox(height: 24),
+          ],
           _buildNotificationsSection(),
           SizedBox(height: 24),
           _buildAppearanceSection(),
@@ -99,7 +105,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   Widget _buildAccountSection() {
-    final authService = context.read<AuthService>();
+    final authService = context.watch<AuthService>();
     final user = authService.user;
 
     return Column(
@@ -118,10 +124,29 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ListTile(
                 leading: Icon(Icons.person),
                 title: Text('Informations du compte'),
-                subtitle: Text(user?.email ?? 'Utilisateur anonyme'),
+                subtitle: Text(
+                  '${user?.email ?? "Utilisateur anonyme"} · ${authService.userRole.label}',
+                ),
                 trailing: Icon(Icons.arrow_forward_ios),
                 onTap: _showAccountInfo,
               ),
+              if (authService.isSuperAdmin) ...[
+                Divider(),
+                ListTile(
+                  leading: Icon(Icons.admin_panel_settings, color: Colors.deepPurple),
+                  title: Text('Gestion des utilisateurs'),
+                  subtitle: Text('Créer les comptes Saisie, gérer les rôles des membres'),
+                  trailing: Icon(Icons.arrow_forward_ios),
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const UsersManagementScreen(),
+                      ),
+                    );
+                  },
+                ),
+              ],
               Divider(),
               ListTile(
                 leading: Icon(Icons.logout, color: Colors.red),
@@ -462,6 +487,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('Email: ${user?.email ?? "Non disponible"}'),
+            SizedBox(height: 8),
+            Text('Rôle: ${authService.userRole.label}'),
+            SizedBox(height: 4),
+            Text(
+              authService.userRole.description,
+              style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+            ),
             SizedBox(height: 8),
             Text('ID: ${user?.uid ?? "Non disponible"}'),
             SizedBox(height: 8),

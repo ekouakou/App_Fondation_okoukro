@@ -57,7 +57,10 @@ class _SearchableAdherentDropdownState extends State<SearchableAdherentDropdown>
 
   @override
   void dispose() {
-    _removeOverlay();
+    // Ne pas appeler _removeOverlay() ici : il fait setState(), interdit
+    // pendant dispose() (l'élément est déjà "defunct").
+    _overlayEntry?.remove();
+    _overlayEntry = null;
     _searchController.dispose();
     _searchFocusNode.dispose();
     super.dispose();
@@ -81,7 +84,9 @@ class _SearchableAdherentDropdownState extends State<SearchableAdherentDropdown>
     
     // Focus sur le champ de recherche
     Future.delayed(const Duration(milliseconds: 100), () {
-      _searchFocusNode.requestFocus();
+      if (mounted) {
+        _searchFocusNode.requestFocus();
+      }
     });
   }
 

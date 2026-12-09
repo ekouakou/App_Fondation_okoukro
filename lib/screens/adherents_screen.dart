@@ -2,11 +2,15 @@ import 'package:flutter/material.dart';
 import '../config/app_dimensions.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:provider/provider.dart' as provider;
 import '../models/adherent.dart';
+import '../models/cotisation.dart';
 import '../models/paiement.dart';
 import '../providers/adherent_provider.dart';
 import '../providers/paiement_provider.dart';
 import '../providers/cotisation_provider.dart';
+import '../providers/search_provider.dart';
+import '../services/auth_service.dart';
 import '../services/theme_service.dart';
 import '../config/app_colors.dart';
 import 'dart:math' as math;
@@ -28,8 +32,6 @@ class AdherentsScreen extends ConsumerStatefulWidget {
 
 class _AdherentsScreenState extends ConsumerState<AdherentsScreen> 
     with TickerProviderStateMixin {
-  final TextEditingController _searchController = TextEditingController();
-  String _searchQuery = '';
   
   // Tab controller
   late TabController _tabController;
@@ -82,7 +84,6 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
 
   @override
   void dispose() {
-    _searchController.dispose();
     _tabController.dispose();
     _fabAnimationController.dispose();
     _listAnimationController.dispose();
@@ -92,13 +93,14 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
   @override
   Widget build(BuildContext context) {
     final adherentsAsync = ref.watch(adherentProvider);
+    final canWrite = provider.Provider.of<AuthService>(context).canWrite;
 
     return Scaffold(
       backgroundColor: AppColors.getPureBackground(ThemeService().isDarkMode),
       body: SafeArea(
         child: Column(
           children: [
-            _buildSearchBar(),
+            _buildHeaderSection(),
             const SizedBox(height: 8),
             // Menu tab global et centralisé
             _buildTabSection(),
@@ -166,7 +168,7 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
           ],
         ),
       ),
-      floatingActionButton: _tabController.index != 2 ? Container(
+      floatingActionButton: (canWrite && _tabController.index != 2) ? Container(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(16),
           boxShadow: AppDimensions.getBottomSheetShadow(context),
@@ -203,7 +205,7 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
     );
   }
 
-  Widget _buildSearchBar() {
+  Widget _buildHeaderSection() {
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 16, 16, 8),
       child: Column(
@@ -267,153 +269,78 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  itemBuilder: (context) => [
-                    PopupMenuItem(
-                      value: 'import',
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.upload_file,
-                            color: AppColors.primary,
-                            size: 20,
+                  itemBuilder: (context) {
+                    final isSuperAdmin =
+                        provider.Provider.of<AuthService>(context, listen: false).isSuperAdmin;
+                    return [
+                      if (isSuperAdmin)
+                        PopupMenuItem(
+                          value: 'import',
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.upload_file,
+                                color: AppColors.primary,
+                                size: 20,
+                              ),
+                              const SizedBox(width: 12),
+                              Text(
+                                'Importer liste',
+                                style: TextStyle(
+                                  color: AppColors.getTextColor(ThemeService().isDarkMode),
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(width: 12),
-                          Text(
-                            'Importer liste',
-                            style: TextStyle(
+                        ),
+                      if (isSuperAdmin)
+                        PopupMenuItem(
+                          value: 'clear_all',
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.delete_sweep,
+                                color: AppColors.error,
+                                size: 20,
+                              ),
+                              const SizedBox(width: 12),
+                              Text(
+                                'Tout vider',
+                                style: TextStyle(
+                                  color: AppColors.error,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      PopupMenuItem(
+                        value: 'filter',
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.tune,
                               color: AppColors.getTextColor(ThemeService().isDarkMode),
-                              fontWeight: FontWeight.w500,
+                              size: 20,
                             ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    PopupMenuItem(
-                      value: 'clear_all',
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.delete_sweep,
-                            color: AppColors.error,
-                            size: 20,
-                          ),
-                          const SizedBox(width: 12),
-                          Text(
-                            'Tout vider',
-                            style: TextStyle(
-                              color: AppColors.error,
-                              fontWeight: FontWeight.w500,
+                            const SizedBox(width: 12),
+                            Text(
+                              'Filtrer',
+                              style: TextStyle(
+                                color: AppColors.getTextColor(ThemeService().isDarkMode),
+                                fontWeight: FontWeight.w500,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                    PopupMenuItem(
-                      value: 'filter',
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.tune,
-                            color: AppColors.getTextColor(ThemeService().isDarkMode),
-                            size: 20,
-                          ),
-                          const SizedBox(width: 12),
-                          Text(
-                            'Filtrer',
-                            style: TextStyle(
-                              color: AppColors.getTextColor(ThemeService().isDarkMode),
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                    ];
+                  },
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 16),
-          // Barre de recherche améliorée
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            decoration: BoxDecoration(
-              color: AppColors.getSurfaceColor(ThemeService().isDarkMode),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: _searchQuery.isNotEmpty 
-                    ? AppColors.primary.withOpacity(0.5)
-                    : AppColors.getBorderColor(ThemeService().isDarkMode),
-                width: _searchQuery.isNotEmpty ? 2 : 1,
-              ),
-              boxShadow: _searchQuery.isNotEmpty ? [
-                BoxShadow(
-                  color: AppColors.primary.withOpacity(0.1),
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
-                ),
-              ] : null,
-            ),
-            child: TextField(
-              controller: _searchController,
-              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                color: AppColors.getTextColor(ThemeService().isDarkMode),
-              ),
-              decoration: InputDecoration(
-                hintText: 'Rechercher par nom, téléphone...',
-                hintStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: AppColors.getTextColor(ThemeService().isDarkMode, type: TextType.tertiary),
-                ),
-                prefixIcon: Container(
-                  padding: const EdgeInsets.all(12),
-                  child: Icon(
-                    Icons.search,
-                    color: _searchQuery.isNotEmpty 
-                        ? AppColors.primary 
-                        : AppColors.getTextColor(ThemeService().isDarkMode, type: TextType.secondary),
-                    size: 20,
-                  ),
-                ),
-                suffixIcon: _searchQuery.isNotEmpty
-                    ? AnimatedContainer(
-                        duration: const Duration(milliseconds: 200),
-                        child: IconButton(
-                          icon: Icon(
-                            Icons.clear,
-                            color: AppColors.getTextColor(ThemeService().isDarkMode, type: TextType.secondary),
-                            size: 20,
-                          ),
-                          onPressed: () {
-                            _searchController.clear();
-                            setState(() => _searchQuery = '');
-                          },
-                          tooltip: 'Effacer',
-                        ),
-                      )
-                    : Container(
-                        width: 48,
-                        padding: const EdgeInsets.all(12),
-                        child: Icon(
-                          Icons.mic,
-                          color: AppColors.getTextColor(ThemeService().isDarkMode, type: TextType.tertiary),
-                          size: 20,
-                        ),
-                      ),
-                border: InputBorder.none,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 12,
-                ),
-              ),
-              onChanged: (value) {
-                setState(() => _searchQuery = value);
-              },
-              onSubmitted: (value) {
-                // Optionnel: action quand l'utilisateur soumet la recherche
-              },
-            ),
-          ),
-          
         ],
       ),
     );
@@ -461,18 +388,20 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
   }
 
   Widget _buildAdherentsList(List<Adherent> adherents) {
-    List<Adherent> filteredAdherents = _searchQuery.isEmpty
+    final searchQuery = ref.watch(adherentsSearchQueryProvider);
+    List<Adherent> filteredAdherents = searchQuery.isEmpty
         ? adherents
-        : ref.read(adherentProvider.notifier).searchAdherents(_searchQuery);
+        : ref.read(adherentProvider.notifier).searchAdherents(searchQuery);
 
+    final canWrite = provider.Provider.of<AuthService>(context).canWrite;
     if (filteredAdherents.isEmpty) {
       return EmptyStateWidget(
         icon: Icons.people_outline,
-        title: _searchQuery.isEmpty ? 'Aucun adhérent' : 'Aucun résultat',
-        subtitle: _searchQuery.isEmpty
-            ? 'Ajoutez votre premier adhérent'
+        title: searchQuery.isEmpty ? 'Aucun adhérent' : 'Aucun résultat',
+        subtitle: searchQuery.isEmpty
+            ? (canWrite ? 'Ajoutez votre premier adhérent' : 'Aucun adhérent enregistré')
             : 'Essayez une autre recherche',
-        action: _searchQuery.isEmpty && _tabController.index != 2
+        action: canWrite && searchQuery.isEmpty && _tabController.index != 2
             ? FloatingActionButton(
           onPressed: _showAddAdherentDialog,
           elevation: 0,
@@ -705,113 +634,122 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
                     borderRadius: BorderRadius.circular(8),
                   ),
                   elevation: 4,
-                  itemBuilder: (context) => [
-                    PopupMenuItem(
-                      value: 'view',
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.visibility_outlined,
-                            color: AppColors.getTextColor(isDarkMode),
-                            size: 18,
-                          ),
-                          const SizedBox(width: 10),
-                          Text(
-                            'Voir les détails',
-                            style: TextStyle(
+                  itemBuilder: (context) {
+                    final authService =
+                        provider.Provider.of<AuthService>(context, listen: false);
+                    final canWrite = authService.canWrite;
+                    final isSuperAdmin = authService.isSuperAdmin;
+                    return [
+                      PopupMenuItem(
+                        value: 'view',
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.visibility_outlined,
                               color: AppColors.getTextColor(isDarkMode),
-                              fontWeight: FontWeight.w500,
-                              fontSize: 13,
+                              size: 18,
                             ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    PopupMenuItem(
-                      value: 'edit',
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.edit_outlined,
-                            color: AppColors.primary,
-                            size: 18,
-                          ),
-                          const SizedBox(width: 10),
-                          Text(
-                            'Modifier',
-                            style: TextStyle(
-                              color: AppColors.getTextColor(isDarkMode),
-                              fontWeight: FontWeight.w500,
-                              fontSize: 13,
+                            const SizedBox(width: 10),
+                            Text(
+                              'Voir les détails',
+                              style: TextStyle(
+                                color: AppColors.getTextColor(isDarkMode),
+                                fontWeight: FontWeight.w500,
+                                fontSize: 13,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                    PopupMenuItem(
-                      value: 'toggle',
-                      child: Row(
-                        children: [
-                          Icon(
-                            adherent.estActif ? Icons.block_outlined : Icons.check_circle_outline,
-                            color: adherent.estActif ? AppColors.warning : AppColors.success,
-                            size: 18,
+                      if (canWrite) ...[
+                        PopupMenuItem(
+                          value: 'edit',
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.edit_outlined,
+                                color: AppColors.primary,
+                                size: 18,
+                              ),
+                              const SizedBox(width: 10),
+                              Text(
+                                'Modifier',
+                                style: TextStyle(
+                                  color: AppColors.getTextColor(isDarkMode),
+                                  fontWeight: FontWeight.w500,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(width: 10),
-                          Text(
-                            adherent.estActif ? 'Désactiver' : 'Activer',
-                            style: TextStyle(
-                              color: AppColors.getTextColor(isDarkMode),
-                              fontWeight: FontWeight.w500,
-                              fontSize: 13,
-                            ),
+                        ),
+                        PopupMenuItem(
+                          value: 'toggle',
+                          child: Row(
+                            children: [
+                              Icon(
+                                adherent.estActif ? Icons.block_outlined : Icons.check_circle_outline,
+                                color: adherent.estActif ? AppColors.warning : AppColors.success,
+                                size: 18,
+                              ),
+                              const SizedBox(width: 10),
+                              Text(
+                                adherent.estActif ? 'Désactiver' : 'Activer',
+                                style: TextStyle(
+                                  color: AppColors.getTextColor(isDarkMode),
+                                  fontWeight: FontWeight.w500,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ],
                           ),
-                        ],
-                      ),
-                    ),
-                    PopupMenuItem(
-                      value: 'add_cotisation',
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.payments_outlined,
-                            color: AppColors.success,
-                            size: 18,
+                        ),
+                        PopupMenuItem(
+                          value: 'add_cotisation',
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.payments_outlined,
+                                color: AppColors.success,
+                                size: 18,
+                              ),
+                              const SizedBox(width: 10),
+                              Text(
+                                'Ajouter cotisation',
+                                style: TextStyle(
+                                  color: AppColors.getTextColor(isDarkMode),
+                                  fontWeight: FontWeight.w500,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(width: 10),
-                          Text(
-                            'Ajouter cotisation',
-                            style: TextStyle(
-                              color: AppColors.getTextColor(isDarkMode),
-                              fontWeight: FontWeight.w500,
-                              fontSize: 13,
-                            ),
+                        ),
+                      ],
+                      if (isSuperAdmin)
+                        PopupMenuItem(
+                          value: 'delete',
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.delete_outline,
+                                color: AppColors.error,
+                                size: 18,
+                              ),
+                              const SizedBox(width: 10),
+                              Text(
+                                'Supprimer',
+                                style: TextStyle(
+                                  color: AppColors.error,
+                                  fontWeight: FontWeight.w500,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ],
                           ),
-                        ],
-                      ),
-                    ),
-                    PopupMenuItem(
-                      value: 'delete',
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.delete_outline,
-                            color: AppColors.error,
-                            size: 18,
-                          ),
-                          const SizedBox(width: 10),
-                          Text(
-                            'Supprimer',
-                            style: TextStyle(
-                              color: AppColors.error,
-                              fontWeight: FontWeight.w500,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                        ),
+                    ];
+                  },
                 ),
               ],
             ),
@@ -1557,7 +1495,7 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
               title: Text('Tous'),
               onTap: () {
                 Navigator.pop(context);
-                setState(() => _searchQuery = '');
+                ref.read(adherentsSearchQueryProvider.notifier).state = '';
               },
             ),
             ListTile(
@@ -1883,7 +1821,21 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
     );
   }
 
-  Widget _buildCotisationItem(cotisation, bool isDarkMode) {
+  void _showPaymentDialog(Cotisation cotisation) {
+    showDialog(
+      context: context,
+      builder: (context) => PaymentDialog(
+        cotisation: cotisation,
+        adherent: widget.adherent,
+      ),
+    ).then((_) {
+      ref.read(cotisationProvider.notifier).loadCotisations();
+      ref.read(paiementProvider.notifier).loadPaiements();
+    });
+  }
+
+  Widget _buildCotisationItem(Cotisation cotisation, bool isDarkMode) {
+    final canWrite = provider.Provider.of<AuthService>(context).canWrite;
     final estSoldee = cotisation.estSoldee;
     final statusColor = estSoldee 
         ? AppColors.success 
@@ -1998,7 +1950,7 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
                                 fontSize: 11,
                               ),
                             ),
-                            if (!estSoldee) ...[
+                            if (canWrite && !estSoldee) ...[
                               const SizedBox(width: 6),
                               Text(
                                 '(Reste: -${cotisation.resteFormate})',
@@ -2045,6 +1997,126 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
                   valueColor: AlwaysStoppedAnimation<Color>(statusColor),
                 ),
               ),
+              if (canWrite && !isExpanded && !estSoldee) ...[
+                const SizedBox(height: 10),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(8),
+                      gradient: LinearGradient(
+                        colors: [
+                          const Color(0xFF7B1FA2),
+                          const Color(0xFF7B1FA2).withOpacity(0.85),
+                        ],
+                      ),
+                    ),
+                    child: Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: () => _showPaymentDialog(cotisation),
+                        child: const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.payment,
+                                size: 14,
+                                color: Colors.white,
+                              ),
+                              SizedBox(width: 6),
+                              Text(
+                                'Payer',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+              if (isExpanded) ...[
+                const SizedBox(height: 12),
+                Divider(
+                  height: 1,
+                  color: AppColors.getBorderColor(isDarkMode),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Déjà payé',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: AppColors.getTextColor(isDarkMode, type: TextType.secondary),
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          cotisation.montantPayeFormate,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.success,
+                          ),
+                        ),
+                      ],
+                    ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          'Reste à payer',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: AppColors.getTextColor(isDarkMode, type: TextType.secondary),
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          cotisation.resteFormate,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.bold,
+                            color: cotisation.resteAPayer > 0 ? AppColors.error : AppColors.success,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+                if (canWrite && !estSoldee) ...[
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      onPressed: () => _showPaymentDialog(cotisation),
+                      icon: const Icon(Icons.payment, size: 16),
+                      label: const Text('Effectuer un paiement'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF7B1FA2),
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
             ],
           ),
         ),

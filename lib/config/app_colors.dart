@@ -250,6 +250,10 @@ class AppColors {
   static Color screenTextPrimaryThemed(BuildContext context) {
     return ThemeService().isDarkMode ? Colors.white : const Color(0xFF1A1A2A);
   }
+
+  static Color screenTextSecondaryThemed(BuildContext context) {
+    return getTextColor(ThemeService().isDarkMode, type: TextType.secondary);
+  }
 }
 
 /// Types de texte pour la méthode utilitaire

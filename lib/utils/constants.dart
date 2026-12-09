@@ -2,9 +2,16 @@ class AppConstants {
   static const String appName = 'Okoukro Fondation';
   static const String appVersion = '1.0.0';
 
-  // Rôles
-  static const bool isAdmin =
-      true; // TODO: Connecter ceci à l'authentification réelle
+  // Rôles : emails configurés comme Super Admin par défaut
+  static const List<String> superAdminEmails = [
+    'ekouakou1er@gmail.com',
+  ];
+
+  static bool isSuperAdminEmail(String? email) {
+    if (email == null) return false;
+    final normalized = email.trim().toLowerCase();
+    return superAdminEmails.any((e) => e.toLowerCase() == normalized);
+  }
 
   // Couleurs principales
   static const int primaryColorValue = 0xFF1976D2;
@@ -99,7 +106,6 @@ class AppStrings {
   static const String methode = 'Méthode';
   static const String reference = 'Référence';
   static const String notes = 'Notes';
-  static const String nouveauPaiement = 'Nouveau paiement';
   static const String modifierPaiement = 'Modifier le paiement';
 
   // Bénéfices
