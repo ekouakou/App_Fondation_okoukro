@@ -21,7 +21,14 @@ class CotisationNotifier extends StateNotifier<AsyncValue<List<Cotisation>>> {
   Future<void> addCotisation(Cotisation cotisation) async {
     try {
       await FirebaseService.insertCotisation(cotisation);
-      await loadCotisations();
+      final courantes = state.value;
+      if (courantes == null) {
+        await loadCotisations();
+        return;
+      }
+      final maj = [...courantes, cotisation]
+        ..sort((a, b) => b.annee.compareTo(a.annee));
+      state = AsyncValue.data(maj);
     } catch (error, stackTrace) {
       state = AsyncValue.error(error, stackTrace);
     }
@@ -30,7 +37,14 @@ class CotisationNotifier extends StateNotifier<AsyncValue<List<Cotisation>>> {
   Future<void> updateCotisation(Cotisation cotisation) async {
     try {
       await FirebaseService.updateCotisation(cotisation);
-      await loadCotisations();
+      final courantes = state.value;
+      if (courantes == null) {
+        await loadCotisations();
+        return;
+      }
+      state = AsyncValue.data([
+        for (final c in courantes) c.id == cotisation.id ? cotisation : c,
+      ]);
     } catch (error, stackTrace) {
       state = AsyncValue.error(error, stackTrace);
     }
@@ -39,15 +53,23 @@ class CotisationNotifier extends StateNotifier<AsyncValue<List<Cotisation>>> {
   Future<void> deleteCotisation(String cotisationId) async {
     try {
       await FirebaseService.deleteCotisation(cotisationId);
-      await loadCotisations();
+      final courantes = state.value;
+      if (courantes == null) {
+        await loadCotisations();
+        return;
+      }
+      state = AsyncValue.data(
+          courantes.where((c) => c.id != cotisationId).toList());
     } catch (error, stackTrace) {
       state = AsyncValue.error(error, stackTrace);
     }
   }
 
-  Future<Cotisation?> getCotisationByAdherentAnnee(String adherentId, int annee) async {
+  Future<Cotisation?> getCotisationByAdherentAnnee(
+      String adherentId, int annee) async {
     try {
-      return await FirebaseService.getCotisationByAdherentAnnee(adherentId, annee);
+      return await FirebaseService.getCotisationByAdherentAnnee(
+          adherentId, annee);
     } catch (error) {
       return null;
     }
@@ -76,8 +98,9 @@ class CotisationNotifier extends StateNotifier<AsyncValue<List<Cotisation>>> {
     String? motif,
   }) async {
     try {
-      final cotisationExistante = await getCotisationByAdherentAnnee(adherentId, annee);
-      
+      final cotisationExistante =
+          await getCotisationByAdherentAnnee(adherentId, annee);
+
       if (cotisationExistante != null) {
         final cotisationMaj = cotisationExistante.copyWith(
           montantAnnuel: nouveauMontant,
@@ -102,48 +125,95 @@ class CotisationNotifier extends StateNotifier<AsyncValue<List<Cotisation>>> {
   Map<int, int> getTotalCotisationsParAnnee() {
     final Map<int, int> totaux = {};
     for (var cotisation in state.value ?? []) {
-      totaux[cotisation.annee] = (totaux[cotisation.annee] ?? 0) + cotisation.montantAnnuel as int;
+      totaux[cotisation.annee] =
+          (totaux[cotisation.annee] ?? 0) + cotisation.montantAnnuel as int;
     }
     return totaux;
   }
 
-  Future<void> ajouterCotisationGlobale(int annee, {int? montantPersonnalise}) async {
+  Future<void> ajouterCotisationGlobale(int annee,
+      {int? montantPersonnalise}) async {
     try {
       // Récupérer tous les adhérents
       final adherents = await FirebaseService.getAllAdherents();
-      
+
       // Récupérer toutes les cotisations existantes pour cette année
       final cotisationsExistantes = await FirebaseService.getAllCotisations();
-      final cotisationsAnnee = cotisationsExistantes.where((c) => c.annee == annee).toList();
-      
+      final cotisationsAnnee =
+          cotisationsExistantes.where((c) => c.annee == annee).toList();
+
       // Créer un Set des adherentId qui ont déjà une cotisation pour cette année
-      final adherentIdsAvecCotisation = cotisationsAnnee.map((c) => c.adherentId).toSet();
-      
-      // Filtrer les adhérents qui n'ont pas encore de cotisation pour cette année
-      final adherentsSansCotisation = adherents.where((a) => !adherentIdsAvecCotisation.contains(a.id)).toList();
-      
+      final adherentIdsAvecCotisation =
+          cotisationsAnnee.map((c) => c.adherentId).toSet();
+
+      // Filtrer les adhérents actifs qui n'ont pas encore de cotisation pour
+      // cette année (pas de cotisation créée pour un compte désactivé).
+      final adherentsSansCotisation = adherents
+          .where((a) => a.estActif && !adherentIdsAvecCotisation.contains(a.id))
+          .toList();
+
       if (adherentsSansCotisation.isEmpty) {
-        throw Exception('Tous les adhérents ont déjà une cotisation pour l\'année $annee');
+        throw Exception(
+            'Tous les adhérents ont déjà une cotisation pour l\'année $annee');
       }
-      
+
       // Créer les cotisations pour les adhérents concernés
       final nouvellesCotisations = adherentsSansCotisation.map((adherent) {
         return Cotisation(
           adherentId: adherent.id,
-          montantAnnuel: montantPersonnalise ?? adherent.montantAnnuelContribution,
+          montantAnnuel:
+              montantPersonnalise ?? adherent.montantAnnuelContribution,
           annee: annee,
           motifModification: 'Cotisation globale - $annee',
         );
       }).toList();
-      
+
       // Insérer toutes les cotisations en batch
       await FirebaseService.insertMultipleCotisations(nouvellesCotisations);
-      
+
       // Recharger les cotisations
       await loadCotisations();
     } catch (error, stackTrace) {
       state = AsyncValue.error(error, stackTrace);
     }
+  }
+
+  /// Annule (supprime) en masse toutes les cotisations non payées d'une
+  /// année donnée. Comme pour l'annulation individuelle, une cotisation
+  /// ayant déjà un paiement enregistré n'est jamais touchée.
+  /// Retourne le nombre de cotisations annulées et le nombre ignorées
+  /// (car déjà payées, au moins partiellement).
+  Future<({int annulees, int ignorees})> annulerCotisationsGlobales(
+      int annee) async {
+    final courantes = state.value ?? await _attendreChargement();
+    final cotisationsAnnee = courantes.where((c) => c.annee == annee).toList();
+    final aAnnuler = cotisationsAnnee.where((c) => c.montantPaye == 0).toList();
+    final ignorees = cotisationsAnnee.length - aAnnuler.length;
+
+    if (aAnnuler.isEmpty) {
+      return (annulees: 0, ignorees: ignorees);
+    }
+
+    await Future.wait(
+      aAnnuler.map((c) => FirebaseService.deleteCotisation(c.id)),
+    );
+
+    final idsSupprimes = aAnnuler.map((c) => c.id).toSet();
+    final apresSuppression = state.value;
+    if (apresSuppression != null) {
+      state = AsyncValue.data(
+        apresSuppression.where((c) => !idsSupprimes.contains(c.id)).toList(),
+      );
+    } else {
+      await loadCotisations();
+    }
+
+    return (annulees: aAnnuler.length, ignorees: ignorees);
+  }
+
+  Future<List<Cotisation>> _attendreChargement() async {
+    await loadCotisations();
+    return state.value ?? [];
   }
 
   Future<void> clearAllCotisations() async {
@@ -162,7 +232,9 @@ class CotisationNotifier extends StateNotifier<AsyncValue<List<Cotisation>>> {
   }
 }
 
-final cotisationProvider = StateNotifierProvider<CotisationNotifier, AsyncValue<List<Cotisation>>>((ref) {
+final cotisationProvider =
+    StateNotifierProvider<CotisationNotifier, AsyncValue<List<Cotisation>>>(
+        (ref) {
   final notifier = CotisationNotifier();
   // Charger les cotisations automatiquement au démarrage
   Future.microtask(() => notifier.loadCotisations());
@@ -171,9 +243,9 @@ final cotisationProvider = StateNotifierProvider<CotisationNotifier, AsyncValue<
 
 final cotisationsAnneeProvider = Provider.family<int, int>((ref, annee) {
   return ref.watch(cotisationProvider).maybeWhen(
-    data: (cotisations) => cotisations
-        .where((c) => c.annee == annee)
-        .fold(0, (sum, c) => sum + c.montantAnnuel),
-    orElse: () => 0,
-  );
+        data: (cotisations) => cotisations
+            .where((c) => c.annee == annee)
+            .fold(0, (sum, c) => sum + c.montantAnnuel),
+        orElse: () => 0,
+      );
 });

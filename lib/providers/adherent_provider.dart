@@ -21,7 +21,17 @@ class AdherentNotifier extends StateNotifier<AsyncValue<List<Adherent>>> {
   Future<void> addAdherent(Adherent adherent) async {
     try {
       await FirebaseService.insertAdherent(adherent);
-      await loadAdherents();
+      final courants = state.value;
+      if (courants == null) {
+        await loadAdherents();
+        return;
+      }
+      final maj = [...courants, adherent]
+        ..sort((a, b) {
+          final cmp = a.nom.compareTo(b.nom);
+          return cmp != 0 ? cmp : a.prenom.compareTo(b.prenom);
+        });
+      state = AsyncValue.data(maj);
     } catch (error, stackTrace) {
       state = AsyncValue.error(error, stackTrace);
     }
@@ -30,7 +40,14 @@ class AdherentNotifier extends StateNotifier<AsyncValue<List<Adherent>>> {
   Future<void> updateAdherent(Adherent adherent) async {
     try {
       await FirebaseService.updateAdherent(adherent);
-      await loadAdherents();
+      final courants = state.value;
+      if (courants == null) {
+        await loadAdherents();
+        return;
+      }
+      state = AsyncValue.data([
+        for (final a in courants) a.id == adherent.id ? adherent : a,
+      ]);
     } catch (error, stackTrace) {
       state = AsyncValue.error(error, stackTrace);
     }
@@ -39,7 +56,12 @@ class AdherentNotifier extends StateNotifier<AsyncValue<List<Adherent>>> {
   Future<void> deleteAdherent(String id) async {
     try {
       await FirebaseService.deleteAdherent(id);
-      await loadAdherents();
+      final courants = state.value;
+      if (courants == null) {
+        await loadAdherents();
+        return;
+      }
+      state = AsyncValue.data(courants.where((a) => a.id != id).toList());
     } catch (error, stackTrace) {
       state = AsyncValue.error(error, stackTrace);
     }

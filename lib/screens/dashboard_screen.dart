@@ -1807,10 +1807,14 @@ Pour toute question, n'hésitez pas à nous contacter.
   }
 
   Future<void> _rafraichirDonnees() async {
-    await ref.read(adherentProvider.notifier).loadAdherents();
-    await ref.read(cotisationProvider.notifier).loadCotisations();
-    await ref.read(paiementProvider.notifier).loadPaiements();
-    await ref.read(beneficeProvider.notifier).loadBenefices();
+    // Les 4 chargements sont indépendants : les lancer en parallèle plutôt
+    // qu'en série divise par ~4 le temps du pull-to-refresh.
+    await Future.wait([
+      ref.read(adherentProvider.notifier).loadAdherents(),
+      ref.read(cotisationProvider.notifier).loadCotisations(),
+      ref.read(paiementProvider.notifier).loadPaiements(),
+      ref.read(beneficeProvider.notifier).loadBenefices(),
+    ]);
   }
 }
 

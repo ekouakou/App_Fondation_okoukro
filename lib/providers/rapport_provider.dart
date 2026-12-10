@@ -11,14 +11,10 @@ class RapportNotifier extends StateNotifier<AsyncValue<List<Rapport>>> {
 
   Future<void> loadRapports() async {
     try {
-      print('DEBUG: Début du chargement des rapports...');
       state = const AsyncValue.loading();
       final rapports = await FirebaseService.getAllRapports();
-      print('DEBUG: ${rapports.length} rapports chargés avec succès');
       state = AsyncValue.data(rapports);
     } catch (error, stackTrace) {
-      print('DEBUG: Erreur lors du chargement des rapports: $error');
-      print('DEBUG: Stack trace: $stackTrace');
       state = AsyncValue.error(error, stackTrace);
     }
   }
@@ -26,7 +22,14 @@ class RapportNotifier extends StateNotifier<AsyncValue<List<Rapport>>> {
   Future<void> addRapport(Rapport rapport) async {
     try {
       await FirebaseService.insertRapport(rapport);
-      await loadRapports();
+      final courants = state.value;
+      if (courants == null) {
+        await loadRapports();
+        return;
+      }
+      final maj = [...courants, rapport]
+        ..sort((a, b) => b.dateGeneration.compareTo(a.dateGeneration));
+      state = AsyncValue.data(maj);
     } catch (error, stackTrace) {
       state = AsyncValue.error(error, stackTrace);
     }
@@ -35,7 +38,14 @@ class RapportNotifier extends StateNotifier<AsyncValue<List<Rapport>>> {
   Future<void> updateRapport(Rapport rapport) async {
     try {
       await FirebaseService.updateRapport(rapport);
-      await loadRapports();
+      final courants = state.value;
+      if (courants == null) {
+        await loadRapports();
+        return;
+      }
+      state = AsyncValue.data([
+        for (final r in courants) r.id == rapport.id ? rapport : r,
+      ]);
     } catch (error, stackTrace) {
       state = AsyncValue.error(error, stackTrace);
     }
@@ -44,7 +54,13 @@ class RapportNotifier extends StateNotifier<AsyncValue<List<Rapport>>> {
   Future<void> deleteRapport(String rapportId) async {
     try {
       await FirebaseService.deleteRapport(rapportId);
-      await loadRapports();
+      final courants = state.value;
+      if (courants == null) {
+        await loadRapports();
+        return;
+      }
+      state =
+          AsyncValue.data(courants.where((r) => r.id != rapportId).toList());
     } catch (error, stackTrace) {
       state = AsyncValue.error(error, stackTrace);
     }

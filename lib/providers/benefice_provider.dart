@@ -24,7 +24,14 @@ class BeneficeNotifier extends StateNotifier<AsyncValue<List<Benefice>>> {
   Future<void> addBenefice(Benefice benefice) async {
     try {
       await FirebaseService.insertBenefice(benefice);
-      await loadBenefices();
+      final courants = state.value;
+      if (courants == null) {
+        await loadBenefices();
+        return;
+      }
+      final maj = [...courants, benefice]
+        ..sort((a, b) => b.annee.compareTo(a.annee));
+      state = AsyncValue.data(maj);
     } catch (error, stackTrace) {
       state = AsyncValue.error(error, stackTrace);
     }
@@ -33,7 +40,14 @@ class BeneficeNotifier extends StateNotifier<AsyncValue<List<Benefice>>> {
   Future<void> updateBenefice(Benefice benefice) async {
     try {
       await FirebaseService.updateBenefice(benefice);
-      await loadBenefices();
+      final courants = state.value;
+      if (courants == null) {
+        await loadBenefices();
+        return;
+      }
+      state = AsyncValue.data([
+        for (final b in courants) b.id == benefice.id ? benefice : b,
+      ]);
     } catch (error, stackTrace) {
       state = AsyncValue.error(error, stackTrace);
     }

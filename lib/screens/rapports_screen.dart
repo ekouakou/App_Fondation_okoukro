@@ -2051,6 +2051,7 @@ class _GenerateRapportDialogState extends ConsumerState<GenerateRapportDialog> {
           break;
       }
 
+      if (!mounted) return;
       Navigator.pop(context);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -2059,6 +2060,7 @@ class _GenerateRapportDialogState extends ConsumerState<GenerateRapportDialog> {
         ),
       );
     } catch (error) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Erreur lors de la génération: $error'),
@@ -2066,7 +2068,7 @@ class _GenerateRapportDialogState extends ConsumerState<GenerateRapportDialog> {
         ),
       );
     } finally {
-      setState(() => _isLoading = false);
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 }

@@ -9,6 +9,20 @@
 # packages, and plugins designed to encourage good coding practices.
 include: package:flutter_lints/flutter.yaml
 
+analyzer:
+  exclude:
+    # Dossiers générés : jamais du code source, et parfois des checkouts de
+    # packages dupliqués (ex: SPM) qui font croire à de faux conflits de type.
+    - "build/**"
+    - "ios/**"
+    - "android/**"
+    - "macos/**"
+    - "web/**"
+    - "windows/**"
+    - "linux/**"
+    # Code de référence d'un autre projet, non importé par lib/main.dart.
+    - "lib/skills/**"
+
 linter:
   # The lint rules applied to this project can be customized in the
   # section below to disable rules from the `package:flutter_lints/flutter.yaml`

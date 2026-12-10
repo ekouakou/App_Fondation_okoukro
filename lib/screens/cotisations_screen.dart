@@ -28,7 +28,8 @@ class CotisationsScreen extends ConsumerStatefulWidget {
   ConsumerState<CotisationsScreen> createState() => _CotisationsScreenState();
 }
 
-class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with SingleTickerProviderStateMixin {
+class _CotisationsScreenState extends ConsumerState<CotisationsScreen>
+    with SingleTickerProviderStateMixin {
   int anneeSelectionnee = DateTime.now().year;
   String? _expandedCardKey;
   final ThemeService _themeService = ThemeService();
@@ -51,7 +52,9 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with Sing
     final cotisationsAsync = ref.watch(cotisationProvider);
     final adherentsAsync = ref.watch(adherentProvider);
     final orderedTabs = _getOrderedTabs(cotisationsAsync.value);
-    final canWrite = provider.Provider.of<AuthService>(context).canWrite;
+    final authService = provider.Provider.of<AuthService>(context);
+    final canWrite = authService.canWrite;
+    final isSuperAdmin = authService.isSuperAdmin;
 
     return Scaffold(
       body: Column(
@@ -70,7 +73,9 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with Sing
                     Text('Erreur: $error'),
                     SizedBox(height: 16),
                     ElevatedButton(
-                      onPressed: () => ref.read(cotisationProvider.notifier).loadCotisations(),
+                      onPressed: () => ref
+                          .read(cotisationProvider.notifier)
+                          .loadCotisations(),
                       child: Text('Réessayer'),
                     ),
                   ],
@@ -79,41 +84,203 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with Sing
               data: (cotisations) => adherentsAsync.when(
                 loading: () => LoadingWidget(),
                 error: (error, stack) => Center(child: Text('Erreur: $error')),
-                data: (adherents) => _buildCotisationsList(cotisations, adherents, orderedTabs),
+                data: (adherents) =>
+                    _buildCotisationsList(cotisations, adherents, orderedTabs),
               ),
             ),
           ),
         ],
       ),
-      floatingActionButton: (canWrite && cotisationsAsync.value != null && !cotisationsAsync.value!.any((c) => c.annee == anneeSelectionnee))
-          ? Column(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                FloatingActionButton(
-                  heroTag: "btn1",
-                  onPressed: _showAddCotisationDialog,
-                  child: Icon(Icons.person_add),
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                  tooltip: 'Ajouter une cotisation individuelle',
-                  backgroundColor: Colors.blue.shade600,
-                  foregroundColor: Colors.white,
-                ),
-                SizedBox(height: 16),
-                FloatingActionButton(
-                  heroTag: "btn2",
-                  onPressed: _showAddGlobalCotisationDialog,
-                  child: Icon(Icons.group_add),
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                  tooltip: 'Ajouter des cotisations globales',
-                  backgroundColor: Colors.green.shade600,
-                  foregroundColor: Colors.white,
-                ),
-              ],
-            )
-          : null,
+      floatingActionButton: _buildFabs(
+        canWrite: canWrite,
+        isSuperAdmin: isSuperAdmin,
+        cotisations: cotisationsAsync.value,
+      ),
     );
+  }
+
+  Widget? _buildFabs({
+    required bool canWrite,
+    required bool isSuperAdmin,
+    required List<Cotisation>? cotisations,
+  }) {
+    final cotisationsAnnee =
+        cotisations?.where((c) => c.annee == anneeSelectionnee).toList() ?? [];
+
+    final peutCreer =
+        canWrite && cotisations != null && cotisationsAnnee.isEmpty;
+    final peutAnnulerGlobalement =
+        isSuperAdmin && cotisationsAnnee.any((c) => c.montantPaye == 0);
+
+    final fabs = <Widget>[];
+
+    if (peutCreer) {
+      fabs.add(
+        FloatingActionButton(
+          heroTag: "btn1",
+          onPressed: _showAddCotisationDialog,
+          child: Icon(Icons.person_add),
+          elevation: 0,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          tooltip: 'Ajouter une cotisation individuelle',
+          backgroundColor: Colors.blue.shade600,
+          foregroundColor: Colors.white,
+        ),
+      );
+      fabs.add(SizedBox(height: 16));
+      fabs.add(
+        FloatingActionButton(
+          heroTag: "btn2",
+          onPressed: _showAddGlobalCotisationDialog,
+          child: Icon(Icons.group_add),
+          elevation: 0,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          tooltip: 'Ajouter des cotisations globales',
+          backgroundColor: Colors.green.shade600,
+          foregroundColor: Colors.white,
+        ),
+      );
+    }
+
+    if (peutAnnulerGlobalement) {
+      if (fabs.isNotEmpty) fabs.add(SizedBox(height: 16));
+      fabs.add(
+        FloatingActionButton(
+          heroTag: "btn3",
+          onPressed: () => _showGlobalCancelDialog(cotisationsAnnee),
+          child: Icon(Icons.group_remove),
+          elevation: 0,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          tooltip: 'Annulation globale des cotisations non payées',
+          backgroundColor: Colors.red.shade600,
+          foregroundColor: Colors.white,
+        ),
+      );
+    }
+
+    if (fabs.isEmpty) return null;
+    return Column(mainAxisAlignment: MainAxisAlignment.end, children: fabs);
+  }
+
+  void _showGlobalCancelDialog(List<Cotisation> cotisationsAnnee) {
+    final aAnnuler = cotisationsAnnee.where((c) => c.montantPaye == 0).length;
+    final ignorees = cotisationsAnnee.length - aAnnuler;
+
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Row(
+          children: [
+            Icon(Icons.group_remove, color: Colors.red, size: 24),
+            SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                'Annulation globale',
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '$aAnnuler cotisation(s) non payée(s) pour l\'année $anneeSelectionnee '
+              'vont être annulées.',
+              style: TextStyle(fontSize: 15),
+            ),
+            if (ignorees > 0) ...[
+              SizedBox(height: 12),
+              Container(
+                padding: EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Colors.orange.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: Colors.orange.withOpacity(0.3)),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.info_outline, color: Colors.orange, size: 16),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '$ignorees cotisation(s) déjà payée(s), au moins partiellement, '
+                        'ne seront pas touchée(s).',
+                        style: TextStyle(
+                            fontSize: 12, color: Colors.orange.shade700),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text('Retour'),
+          ),
+          ElevatedButton.icon(
+            onPressed: () {
+              Navigator.pop(context);
+              _annulerCotisationsGlobales();
+            },
+            icon: Icon(Icons.group_remove, size: 16),
+            label: Text('Tout annuler'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Colors.white,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _annulerCotisationsGlobales() async {
+    try {
+      final resultat = await ref
+          .read(cotisationProvider.notifier)
+          .annulerCotisationsGlobales(anneeSelectionnee);
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Row(
+            children: [
+              Icon(Icons.check_circle, color: Colors.white),
+              SizedBox(width: 12),
+              Expanded(
+                child: Text(resultat.ignorees > 0
+                    ? '${resultat.annulees} cotisation(s) annulée(s), '
+                        '${resultat.ignorees} ignorée(s) (déjà payées).'
+                    : '${resultat.annulees} cotisation(s) annulée(s) avec succès!'),
+              ),
+            ],
+          ),
+          backgroundColor: Colors.red,
+          behavior: SnackBarBehavior.floating,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Erreur: $e'),
+          backgroundColor: Colors.red,
+          behavior: SnackBarBehavior.floating,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+      );
+    }
   }
 
   Widget _buildHeader() {
@@ -128,7 +295,8 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with Sing
               Text(
                 'Exercice annuel',
                 style: TextStyle(
-                  color: AppColors.getTextColor(_themeService.isDarkMode, type: TextType.secondary),
+                  color: AppColors.getTextColor(_themeService.isDarkMode,
+                      type: TextType.secondary),
                   fontSize: 12,
                   fontWeight: FontWeight.w500,
                 ),
@@ -215,7 +383,8 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with Sing
                   break;
               }
               return Padding(
-                padding: EdgeInsets.only(right: index < orderedTabs.length - 1 ? 8 : 0),
+                padding: EdgeInsets.only(
+                    right: index < orderedTabs.length - 1 ? 8 : 0),
                 child: _buildTabChip(
                   index: index,
                   icon: icon,
@@ -229,10 +398,11 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with Sing
     );
   }
 
-  Widget _buildTabChip({required int index, required IconData icon, required String label}) {
+  Widget _buildTabChip(
+      {required int index, required IconData icon, required String label}) {
     final isSelected = _tabController.index == index;
     final isDark = _themeService.isDarkMode;
-    
+
     return GestureDetector(
       onTap: () {
         _tabController.animateTo(index);
@@ -241,13 +411,13 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with Sing
         duration: const Duration(milliseconds: 200),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         decoration: BoxDecoration(
-          color: isSelected 
-              ? AppColors.primary 
+          color: isSelected
+              ? AppColors.primary
               : AppColors.getSurfaceColor(isDark),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: isSelected 
-                ? AppColors.primary 
+            color: isSelected
+                ? AppColors.primary
                 : AppColors.getBorderColor(isDark),
             width: 1,
           ),
@@ -258,16 +428,16 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with Sing
             Icon(
               icon,
               size: 16,
-              color: isSelected 
-                  ? Colors.white 
+              color: isSelected
+                  ? Colors.white
                   : AppColors.getTextColor(isDark, type: TextType.secondary),
             ),
             const SizedBox(width: 6),
             Text(
               label,
               style: TextStyle(
-                color: isSelected 
-                    ? Colors.white 
+                color: isSelected
+                    ? Colors.white
                     : AppColors.getTextColor(isDark, type: TextType.secondary),
                 fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
               ),
@@ -284,9 +454,8 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with Sing
     List<_CotisationTabType> orderedTabs,
   ) {
     // Filtrer par année
-    List<Cotisation> cotisationsAnnee = cotisations
-        .where((c) => c.annee == anneeSelectionnee)
-        .toList();
+    List<Cotisation> cotisationsAnnee =
+        cotisations.where((c) => c.annee == anneeSelectionnee).toList();
 
     // Optimisation: Map pour une recherche O(1) au lieu de O(N) dans chaque itération
     final adherentMap = {for (var a in adherents) a.id: a};
@@ -305,8 +474,12 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with Sing
     }
 
     final listSoldees = cotisationsAnnee.where((c) => c.estSoldee).toList();
-    final listPartielles = cotisationsAnnee.where((c) => !c.estSoldee && c.montantPaye > 0).toList();
-    final listNonDebutees = cotisationsAnnee.where((c) => !c.estSoldee && c.montantPaye == 0).toList();
+    final listPartielles = cotisationsAnnee
+        .where((c) => !c.estSoldee && c.montantPaye > 0)
+        .toList();
+    final listNonDebutees = cotisationsAnnee
+        .where((c) => !c.estSoldee && c.montantPaye == 0)
+        .toList();
 
     Widget buildList(List<Cotisation> list, String emptyTitle) {
       if (list.isEmpty) {
@@ -319,12 +492,14 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with Sing
         );
       }
       return RefreshIndicator(
-        onRefresh: () => ref.read(cotisationProvider.notifier).loadCotisations(),
+        onRefresh: () =>
+            ref.read(cotisationProvider.notifier).loadCotisations(),
         child: ListView.builder(
           itemCount: list.length,
           itemBuilder: (context, index) {
             final cotisation = list[index];
-            final adherent = adherentMap[cotisation.adherentId] ?? defaultAdherent;
+            final adherent =
+                adherentMap[cotisation.adherentId] ?? defaultAdherent;
             return _buildCotisationCard(cotisation, adherent);
           },
         ),
@@ -338,9 +513,11 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with Sing
           case _CotisationTabType.nonDebutes:
             return buildList(listNonDebutees, 'Aucune cotisation non débutée');
           case _CotisationTabType.partielles:
-            return buildList(listPartielles, 'Aucune cotisation partiellement soldée');
+            return buildList(
+                listPartielles, 'Aucune cotisation partiellement soldée');
           case _CotisationTabType.soldees:
-            return buildList(listSoldees, 'Aucune cotisation soldée pour $anneeSelectionnee');
+            return buildList(listSoldees,
+                'Aucune cotisation soldée pour $anneeSelectionnee');
         }
       }).toList(),
     );
@@ -350,7 +527,7 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with Sing
     final cardKey = cotisation.id; // Utiliser l'ID unique de la cotisation
     final isExpanded = _expandedCardKey == cardKey;
     final canWrite = provider.Provider.of<AuthService>(context).canWrite;
-    
+
     return AnimatedContainer(
       duration: Duration(milliseconds: 300),
       margin: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -359,9 +536,9 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with Sing
         color: AppColors.getSurfaceColor(_themeService.isDarkMode),
         boxShadow: AppDimensions.getBottomSheetShadow(context),
         border: Border.all(
-          color: cotisation.estSoldee 
+          color: cotisation.estSoldee
               ? Colors.green.withOpacity(0.1)
-              : cotisation.montantPaye > 0 
+              : cotisation.montantPaye > 0
                   ? Colors.orange.withOpacity(0.1)
                   : Colors.red.withOpacity(0.1),
           width: 1,
@@ -370,26 +547,26 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with Sing
       child: GestureDetector(
         onTap: () => _toggleCardExpansion(cardKey),
         behavior: HitTestBehavior.opaque,
-          child: Padding(
-            padding: EdgeInsets.all(isExpanded ? 16 : 12),
-            child: Column(
-              children: [
-                _buildCardHeader(cotisation, adherent, isExpanded),
-                SizedBox(height: isExpanded ? 12 : 8),
-                _buildCardProgress(cotisation, isExpanded),
-                if (canWrite) ...[
-                  if (isExpanded) ...[
-                    SizedBox(height: 16),
-                    _buildCardActions(cotisation, adherent),
-                  ] else ...[
-                    SizedBox(height: 6),
-                    _buildCompactActions(cotisation, adherent),
-                  ],
+        child: Padding(
+          padding: EdgeInsets.all(isExpanded ? 16 : 12),
+          child: Column(
+            children: [
+              _buildCardHeader(cotisation, adherent, isExpanded),
+              SizedBox(height: isExpanded ? 12 : 8),
+              _buildCardProgress(cotisation, isExpanded),
+              if (canWrite) ...[
+                if (isExpanded) ...[
+                  SizedBox(height: 16),
+                  _buildCardActions(cotisation, adherent),
+                ] else ...[
+                  SizedBox(height: 6),
+                  _buildCompactActions(cotisation, adherent),
                 ],
               ],
-            ),
+            ],
           ),
         ),
+      ),
     );
   }
 
@@ -398,12 +575,14 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with Sing
       if (_expandedCardKey == cardKey) {
         _expandedCardKey = null; // Fermer la carte actuelle
       } else {
-        _expandedCardKey = cardKey; // Ouvrir la nouvelle carte (fermer automatiquement l'ancienne)
+        _expandedCardKey =
+            cardKey; // Ouvrir la nouvelle carte (fermer automatiquement l'ancienne)
       }
     });
   }
 
-  Widget _buildCardHeader(Cotisation cotisation, Adherent adherent, bool isExpanded) {
+  Widget _buildCardHeader(
+      Cotisation cotisation, Adherent adherent, bool isExpanded) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -417,30 +596,30 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with Sing
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                   colors: [
-                    cotisation.estSoldee 
+                    cotisation.estSoldee
                         ? Colors.green.withOpacity(0.15)
-                        : cotisation.montantPaye > 0 
+                        : cotisation.montantPaye > 0
                             ? Colors.orange.withOpacity(0.15)
                             : Colors.red.withOpacity(0.15),
-                    cotisation.estSoldee 
+                    cotisation.estSoldee
                         ? Colors.green.withOpacity(0.05)
-                        : cotisation.montantPaye > 0 
+                        : cotisation.montantPaye > 0
                             ? Colors.orange.withOpacity(0.05)
                             : Colors.red.withOpacity(0.05),
                   ],
                 ),
               ),
               child: Icon(
-                cotisation.estSoldee 
-                    ? Icons.check_circle 
-                    : cotisation.montantPaye > 0 
+                cotisation.estSoldee
+                    ? Icons.check_circle
+                    : cotisation.montantPaye > 0
                         ? Icons.pending
                         : Icons.money_off,
-                color: cotisation.estSoldee 
+                color: cotisation.estSoldee
                     ? Colors.green.shade600
-                    : cotisation.montantPaye > 0 
+                    : cotisation.montantPaye > 0
                         ? Colors.orange.shade600
-                    : Colors.red.shade600,
+                        : Colors.red.shade600,
                 size: 24,
               ),
             ),
@@ -464,12 +643,13 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with Sing
                   Row(
                     children: [
                       Container(
-                        padding: EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                        padding:
+                            EdgeInsets.symmetric(horizontal: 4, vertical: 1),
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(6),
-                          color: cotisation.estSoldee 
+                          color: cotisation.estSoldee
                               ? Colors.green.withOpacity(0.06)
-                              : cotisation.montantPaye > 0 
+                              : cotisation.montantPaye > 0
                                   ? Colors.orange.withOpacity(0.06)
                                   : Colors.red.withOpacity(0.06),
                         ),
@@ -478,9 +658,9 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with Sing
                           style: TextStyle(
                             fontSize: 9,
                             fontWeight: FontWeight.w400,
-                            color: cotisation.estSoldee 
+                            color: cotisation.estSoldee
                                 ? Colors.green.shade600
-                                : cotisation.montantPaye > 0 
+                                : cotisation.montantPaye > 0
                                     ? Colors.orange.shade600
                                     : Colors.red.shade600,
                           ),
@@ -522,9 +702,9 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with Sing
                   padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(12),
-                    color: cotisation.estSoldee 
+                    color: cotisation.estSoldee
                         ? Colors.green.withOpacity(0.1)
-                        : cotisation.montantPaye > 0 
+                        : cotisation.montantPaye > 0
                             ? Colors.orange.withOpacity(0.1)
                             : Colors.grey.withOpacity(0.1),
                   ),
@@ -533,9 +713,9 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with Sing
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
-                      color: cotisation.estSoldee 
+                      color: cotisation.estSoldee
                           ? Colors.green.shade700
-                          : cotisation.montantPaye > 0 
+                          : cotisation.montantPaye > 0
                               ? Colors.orange.shade700
                               : Colors.grey.shade700,
                     ),
@@ -592,7 +772,9 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with Sing
                   style: TextStyle(
                     fontSize: isExpanded ? 14 : 12,
                     fontWeight: FontWeight.bold,
-                    color: cotisation.montantPaye > 0 ? Colors.green.shade600 : Colors.grey.shade600,
+                    color: cotisation.montantPaye > 0
+                        ? Colors.green.shade600
+                        : Colors.grey.shade600,
                   ),
                 ),
               ],
@@ -612,14 +794,16 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with Sing
                   style: TextStyle(
                     fontSize: isExpanded ? 14 : 12,
                     fontWeight: FontWeight.bold,
-                    color: cotisation.resteAPayer > 0 ? Colors.red.shade600 : Colors.green.shade600,
+                    color: cotisation.resteAPayer > 0
+                        ? Colors.red.shade600
+                        : Colors.green.shade600,
                   ),
                 ),
               ],
             ),
           ],
         ),
-        
+
         // Afficher la progression complète uniquement quand le card est étendu
         if (isExpanded) ...[
           SizedBox(height: 8),
@@ -639,9 +823,9 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with Sing
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.bold,
-                  color: cotisation.estSoldee 
+                  color: cotisation.estSoldee
                       ? Colors.green.shade600
-                      : cotisation.montantPaye > 0 
+                      : cotisation.montantPaye > 0
                           ? Colors.orange.shade600
                           : Colors.red.shade600,
                 ),
@@ -663,14 +847,14 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with Sing
                   borderRadius: BorderRadius.circular(4),
                   gradient: LinearGradient(
                     colors: [
-                      cotisation.estSoldee 
+                      cotisation.estSoldee
                           ? Colors.green.shade400
-                          : cotisation.montantPaye > 0 
+                          : cotisation.montantPaye > 0
                               ? Colors.orange.shade400
                               : Colors.red.shade400,
-                      cotisation.estSoldee 
+                      cotisation.estSoldee
                           ? Colors.green.shade600
-                          : cotisation.montantPaye > 0 
+                          : cotisation.montantPaye > 0
                               ? Colors.orange.shade600
                               : Colors.red.shade600,
                     ],
@@ -696,14 +880,14 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with Sing
                   borderRadius: BorderRadius.circular(1.5),
                   gradient: LinearGradient(
                     colors: [
-                      cotisation.estSoldee 
+                      cotisation.estSoldee
                           ? Colors.green.shade400
-                          : cotisation.montantPaye > 0 
+                          : cotisation.montantPaye > 0
                               ? Colors.orange.shade400
                               : Colors.red.shade400,
-                      cotisation.estSoldee 
+                      cotisation.estSoldee
                           ? Colors.green.shade600
-                          : cotisation.montantPaye > 0 
+                          : cotisation.montantPaye > 0
                               ? Colors.orange.shade600
                               : Colors.red.shade600,
                     ],
@@ -716,6 +900,7 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with Sing
       ],
     );
   }
+
   Widget _buildCardActions(Cotisation cotisation, Adherent adherent) {
     final authService = provider.Provider.of<AuthService>(context);
     final canWrite = authService.canWrite;
@@ -746,7 +931,8 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with Sing
               icon: Icon(Icons.payment, size: 14),
               label: Text('Payé'),
               style: ElevatedButton.styleFrom(
-                backgroundColor: Color(0xFF7B1FA2), // Violet-rougeâtre harmonieux
+                backgroundColor:
+                    Color(0xFF7B1FA2), // Violet-rougeâtre harmonieux
                 foregroundColor: Colors.white,
                 padding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
                 minimumSize: Size(0, 32),
@@ -754,13 +940,16 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with Sing
               ),
             ),
           ),
-        if (isSuperAdmin && cotisation.montantPaye == 0) SizedBox(width: 6),
-        if (isSuperAdmin && cotisation.montantPaye == 0)
+        // Visible pour le super admin quel que soit l'état du paiement :
+        // la vérification "paiement existant" se fait à la confirmation,
+        // pour que l'action reste visible et donne un message clair.
+        if (isSuperAdmin) SizedBox(width: 6),
+        if (isSuperAdmin)
           Expanded(
             child: OutlinedButton.icon(
               onPressed: () => _showDeleteConfirmation(cotisation, adherent),
               icon: Icon(Icons.delete, size: 14),
-              label: Text('Supprimer'),
+              label: Text('Annuler'),
               style: OutlinedButton.styleFrom(
                 padding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
                 side: BorderSide(color: Colors.red),
@@ -775,9 +964,24 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with Sing
   }
 
   Widget _buildCompactActions(Cotisation cotisation, Adherent adherent) {
+    final authService = provider.Provider.of<AuthService>(context);
+    final isSuperAdmin = authService.isSuperAdmin;
+
     return Row(
       mainAxisAlignment: MainAxisAlignment.end,
       children: [
+        if (isSuperAdmin)
+          Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(6),
+              onTap: () => _showDeleteConfirmation(cotisation, adherent),
+              child: Padding(
+                padding: const EdgeInsets.all(6),
+                child: Icon(Icons.delete_outline, size: 18, color: Colors.red),
+              ),
+            ),
+          ),
         if (!cotisation.estSoldee)
           Container(
             decoration: BoxDecoration(
@@ -821,6 +1025,51 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with Sing
   }
 
   void _showDeleteConfirmation(Cotisation cotisation, Adherent adherent) {
+    // Vérification systématique avant toute annulation : une cotisation
+    // ayant déjà un paiement enregistré (même partiel) ne peut pas être
+    // annulée, pour ne jamais perdre la trace d'un paiement réel.
+    if (cotisation.montantPaye > 0) {
+      showDialog(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Row(
+            children: [
+              Icon(Icons.block, color: Colors.red, size: 24),
+              SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'Annulation impossible',
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Cette cotisation de ${adherent.nomComplet} pour ${cotisation.annee} a déjà '
+                '${cotisation.montantPayeFormate} de paiement enregistré.',
+              ),
+              SizedBox(height: 8),
+              Text(
+                'Une cotisation avec un paiement enregistré ne peut pas être annulée.',
+                style: TextStyle(color: Colors.grey.shade700, fontSize: 13),
+              ),
+            ],
+          ),
+          actions: [
+            ElevatedButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text('Fermer'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
@@ -832,7 +1081,12 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with Sing
               size: 24,
             ),
             SizedBox(width: 12),
-            Text('Confirmer la suppression'),
+            Expanded(
+              child: Text(
+                'Confirmer l\'annulation',
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
           ],
         ),
         content: Column(
@@ -840,7 +1094,7 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with Sing
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Êtes-vous sûr de vouloir supprimer cette cotisation ?',
+              'Êtes-vous sûr de vouloir annuler cette cotisation ?',
               style: TextStyle(fontSize: 16),
             ),
             SizedBox(height: 16),
@@ -865,47 +1119,16 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with Sing
                   Text('Adhérent: ${adherent.nomComplet}'),
                   Text('Année: ${cotisation.annee}'),
                   Text('Montant: ${cotisation.montantFormate}'),
-                  Text('Payé: ${cotisation.montantPayeFormate}'),
                   Text('Statut: ${cotisation.statut}'),
                 ],
               ),
             ),
-            if (cotisation.montantPaye > 0) ...[
-              SizedBox(height: 12),
-              Container(
-                padding: EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: Colors.orange.withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.orange.withOpacity(0.3)),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.info_outline,
-                      color: Colors.orange,
-                      size: 16,
-                    ),
-                    SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Attention: Cette cotisation a déjà des paiements enregistrés.',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Colors.orange.shade700,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
           ],
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: Text('Annuler'),
+            child: Text('Retour'),
           ),
           ElevatedButton.icon(
             onPressed: () {
@@ -913,7 +1136,7 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with Sing
               _deleteCotisation(cotisation);
             },
             icon: Icon(Icons.delete, size: 16),
-            label: Text('Supprimer'),
+            label: Text('Annuler la cotisation'),
             style: ElevatedButton.styleFrom(
               backgroundColor: Colors.red,
               foregroundColor: Colors.white,
@@ -926,14 +1149,14 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with Sing
 
   void _deleteCotisation(Cotisation cotisation) {
     ref.read(cotisationProvider.notifier).deleteCotisation(cotisation.id);
-    
+
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Row(
           children: [
             Icon(Icons.check_circle, color: Colors.white),
             SizedBox(width: 12),
-            Text('Cotisation supprimée avec succès!'),
+            Text('Cotisation annulée avec succès!'),
           ],
         ),
         backgroundColor: Colors.red,
@@ -948,7 +1171,8 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with Sing
   void _showPaymentDialog(Cotisation cotisation, Adherent adherent) {
     showDialog(
       context: context,
-      builder: (context) => PaymentDialog(cotisation: cotisation, adherent: adherent),
+      builder: (context) =>
+          PaymentDialog(cotisation: cotisation, adherent: adherent),
     ).then((_) {
       // Forcer le rechargement de tous les providers concernés
       ref.read(cotisationProvider.notifier).loadCotisations();
@@ -959,7 +1183,8 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen> with Sing
   void _showAddGlobalCotisationDialog() {
     showDialog(
       context: context,
-      builder: (context) => GlobalCotisationDialog(anneeActuelle: anneeSelectionnee),
+      builder: (context) =>
+          GlobalCotisationDialog(anneeActuelle: anneeSelectionnee),
     ).then((_) {
       ref.read(cotisationProvider.notifier).loadCotisations();
     });
@@ -1009,10 +1234,12 @@ class CotisationFormScreen extends ConsumerStatefulWidget {
   final Cotisation? cotisation;
   final Adherent? adherent;
 
-  const CotisationFormScreen({Key? key, this.cotisation, this.adherent}) : super(key: key);
+  const CotisationFormScreen({Key? key, this.cotisation, this.adherent})
+      : super(key: key);
 
   @override
-  ConsumerState<CotisationFormScreen> createState() => _CotisationFormScreenState();
+  ConsumerState<CotisationFormScreen> createState() =>
+      _CotisationFormScreenState();
 }
 
 class _CotisationFormScreenState extends ConsumerState<CotisationFormScreen>
@@ -1021,13 +1248,13 @@ class _CotisationFormScreenState extends ConsumerState<CotisationFormScreen>
   final _anneeController = TextEditingController();
   final _motifController = TextEditingController();
   final _montantController = TextEditingController();
-  
+
   Adherent? _selectedAdherent;
   List<Adherent> _adherents = [];
   int _montantAnnuel = 0;
   bool _isLoading = false;
   Cotisation? _cotisationExistante;
-  
+
   late AnimationController _animationController;
   late Animation<double> _fadeAnimation;
   late Animation<Offset> _slideAnimation;
@@ -1041,19 +1268,20 @@ class _CotisationFormScreenState extends ConsumerState<CotisationFormScreen>
       duration: const Duration(milliseconds: 800),
       vsync: this,
     );
-    
+
     _fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
       CurvedAnimation(parent: _animationController, curve: Curves.easeInOut),
     );
-    
-    _slideAnimation = Tween<Offset>(begin: Offset(0, 0.3), end: Offset.zero).animate(
+
+    _slideAnimation =
+        Tween<Offset>(begin: Offset(0, 0.3), end: Offset.zero).animate(
       CurvedAnimation(parent: _animationController, curve: Curves.easeOutCubic),
     );
-    
+
     _animationController.forward();
-    
+
     _loadAdherents();
-    
+
     if (widget.cotisation != null) {
       _anneeController.text = widget.cotisation!.annee.toString();
       _motifController.text = widget.cotisation!.motifModification ?? '';
@@ -1062,7 +1290,8 @@ class _CotisationFormScreenState extends ConsumerState<CotisationFormScreen>
       _selectedAdherent = widget.adherent;
     } else {
       _anneeController.text = DateTime.now().year.toString();
-      _motifController.text = 'Création de cotisation pour l\'année ${DateTime.now().year}';
+      _motifController.text =
+          'Création de cotisation pour l\'année ${DateTime.now().year}';
       _selectedAdherent = widget.adherent;
       if (_selectedAdherent != null) {
         _montantAnnuel = _selectedAdherent!.montantAnnuelContribution;
@@ -1075,7 +1304,10 @@ class _CotisationFormScreenState extends ConsumerState<CotisationFormScreen>
     final adherentsAsync = ref.read(adherentProvider);
     if (adherentsAsync.hasValue) {
       setState(() {
-        _adherents = adherentsAsync.value!;
+        // On ne propose que des adhérents actifs : pas de nouvelle
+        // cotisation pour un compte désactivé (ou supprimé, donc absent
+        // de cette liste à jour).
+        _adherents = adherentsAsync.value!.where((a) => a.estActif).toList();
         if (_selectedAdherent == null && _adherents.isNotEmpty) {
           _selectedAdherent = _adherents.first;
           _montantAnnuel = _selectedAdherent!.montantAnnuelContribution;
@@ -1092,13 +1324,16 @@ class _CotisationFormScreenState extends ConsumerState<CotisationFormScreen>
       try {
         final annee = int.tryParse(_anneeController.text);
         if (annee != null) {
-          final cotisation = await ref.read(cotisationProvider.notifier)
+          final cotisation = await ref
+              .read(cotisationProvider.notifier)
               .getCotisationByAdherentAnnee(_selectedAdherent!.id, annee);
+          if (!mounted) return;
           setState(() {
             _cotisationExistante = cotisation;
           });
         }
       } catch (e) {
+        if (!mounted) return;
         setState(() {
           _cotisationExistante = null;
         });
@@ -1122,7 +1357,7 @@ class _CotisationFormScreenState extends ConsumerState<CotisationFormScreen>
   @override
   Widget build(BuildContext context) {
     final isDarkMode = _themeService.isDarkMode;
-    
+
     return Column(
       children: [
         Expanded(
@@ -1157,14 +1392,15 @@ class _CotisationFormScreenState extends ConsumerState<CotisationFormScreen>
                   // Vérifier la cotisation existante après le changement d'adhérent
                   _verifierCotisationExistante();
                 },
-                validator: (value) => value == null ? 'Veuillez sélectionner un adhérent' : null,
+                validator: (value) =>
+                    value == null ? 'Veuillez sélectionner un adhérent' : null,
               ),
               const SizedBox(height: 12),
             ] else ...[
               _buildAdherentInfo(isDarkMode),
               const SizedBox(height: 12),
             ],
-            
+
             CustomTextInput(
               controller: _anneeController,
               label: 'Année',
@@ -1184,20 +1420,22 @@ class _CotisationFormScreenState extends ConsumerState<CotisationFormScreen>
               onChanged: (value) {
                 // Vérifier la cotisation existante après le changement d'année
                 _verifierCotisationExistante();
-                
+
                 // Mettre à jour le motif par défaut si l'utilisateur ne l'a pas modifié
-                if (widget.cotisation == null && 
-                    (_motifController.text.isEmpty || 
-                     _motifController.text.contains('Création de cotisation pour l\'année'))) {
+                if (widget.cotisation == null &&
+                    (_motifController.text.isEmpty ||
+                        _motifController.text.contains(
+                            'Création de cotisation pour l\'année'))) {
                   final annee = int.tryParse(value);
                   if (annee != null) {
-                    _motifController.text = 'Création de cotisation pour l\'année $annee';
+                    _motifController.text =
+                        'Création de cotisation pour l\'année $annee';
                   }
                 }
               },
             ),
             const SizedBox(height: 16),
-            
+
             CustomTextInput(
               controller: _montantController,
               label: 'Montant annuel (FCFA)',
@@ -1222,7 +1460,7 @@ class _CotisationFormScreenState extends ConsumerState<CotisationFormScreen>
               },
             ),
             const SizedBox(height: 12),
-            
+
             // Alert si une cotisation existe déjà
             if (_cotisationExistante != null) ...[
               Container(
@@ -1278,16 +1516,19 @@ class _CotisationFormScreenState extends ConsumerState<CotisationFormScreen>
               ),
               const SizedBox(height: 12),
             ],
-            
+
             CustomTextInput(
               controller: _motifController,
-              label: widget.cotisation == null ? 'Motif de création' : 'Motif de modification',
+              label: widget.cotisation == null
+                  ? 'Motif de création'
+                  : 'Motif de modification',
               hint: 'Saisissez le motif',
               icon: Icons.edit_note,
               required: widget.cotisation == null,
               maxLines: 3,
               validator: (value) {
-                if (widget.cotisation == null && (value?.isEmpty == true || value?.trim() == '')) {
+                if (widget.cotisation == null &&
+                    (value?.isEmpty == true || value?.trim() == '')) {
                   return 'Le motif est obligatoire pour la création';
                 }
                 return null;
@@ -1301,7 +1542,7 @@ class _CotisationFormScreenState extends ConsumerState<CotisationFormScreen>
 
   Widget _buildAdherentInfo(bool isDarkMode) {
     if (widget.adherent == null) return const SizedBox();
-    
+
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -1335,7 +1576,8 @@ class _CotisationFormScreenState extends ConsumerState<CotisationFormScreen>
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.bold,
-                    color: isDarkMode ? Colors.white : AppColors.screenTextPrimary,
+                    color:
+                        isDarkMode ? Colors.white : AppColors.screenTextPrimary,
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -1343,7 +1585,9 @@ class _CotisationFormScreenState extends ConsumerState<CotisationFormScreen>
                   widget.adherent!.telephone,
                   style: TextStyle(
                     fontSize: 12,
-                    color: isDarkMode ? Colors.white70 : AppColors.screenTextSecondary,
+                    color: isDarkMode
+                        ? Colors.white70
+                        : AppColors.screenTextSecondary,
                   ),
                 ),
               ],
@@ -1381,12 +1625,16 @@ class _CotisationFormScreenState extends ConsumerState<CotisationFormScreen>
           Expanded(
             flex: 2,
             child: CustomButton(
-              text: _cotisationExistante != null && widget.cotisation == null 
+              text: _cotisationExistante != null && widget.cotisation == null
                   ? 'Cotisation existante'
                   : (widget.cotisation == null ? 'Enregistrer' : 'Modifier'),
-              onPressed: (_isLoading || (_cotisationExistante != null && widget.cotisation == null)) ? null : _saveCotisation,
-              color: _cotisationExistante != null && widget.cotisation == null 
-                  ? Colors.grey.shade400 
+              onPressed: (_isLoading ||
+                      (_cotisationExistante != null &&
+                          widget.cotisation == null))
+                  ? null
+                  : _saveCotisation,
+              color: _cotisationExistante != null && widget.cotisation == null
+                  ? Colors.grey.shade400
                   : AppColors.primary,
               isLoading: _isLoading,
             ),
@@ -1397,9 +1645,10 @@ class _CotisationFormScreenState extends ConsumerState<CotisationFormScreen>
   }
 
   void _saveCotisation() async {
-    if (_formKey.currentState?.validate() == true && _selectedAdherent != null) {
+    if (_formKey.currentState?.validate() == true &&
+        _selectedAdherent != null) {
       setState(() => _isLoading = true);
-      
+
       final adherentId = _selectedAdherent!.id;
       final annee = int.parse(_anneeController.text);
       final montantAnnuel = int.parse(_montantController.text);
@@ -1407,12 +1656,23 @@ class _CotisationFormScreenState extends ConsumerState<CotisationFormScreen>
 
       try {
         if (widget.cotisation == null) {
+          // On ne crée pas de cotisation pour un adhérent désactivé (le
+          // dropdown ne liste que des actifs, mais widget.adherent peut
+          // avoir été présélectionné avant une désactivation entre-temps).
+          if (!_selectedAdherent!.estActif) {
+            throw Exception(
+                'Impossible de créer une cotisation : ${_selectedAdherent!.nomComplet} est désactivé(e).');
+          }
+
           // Vérifier si une cotisation existe déjà pour cet adhérent et cette année
-          final cotisationExistante = await ref.read(cotisationProvider.notifier)
+          final cotisationExistante = await ref
+              .read(cotisationProvider.notifier)
               .getCotisationByAdherentAnnee(adherentId, annee);
-          
+          if (!mounted) return;
+
           if (cotisationExistante != null) {
-            throw Exception('Une cotisation existe déjà pour cet adhérent pour l\'année $annee');
+            throw Exception(
+                'Une cotisation existe déjà pour cet adhérent pour l\'année $annee');
           }
 
           // Nouvelle cotisation
@@ -1447,9 +1707,8 @@ class _CotisationFormScreenState extends ConsumerState<CotisationFormScreen>
             montantAnnuel: montantAnnuel,
             annee: annee,
             dateModification: DateTime.now(),
-            motifModification: motif.isEmpty 
-                ? 'Modification de cotisation' 
-                : motif,
+            motifModification:
+                motif.isEmpty ? 'Modification de cotisation' : motif,
           );
 
           ref.read(cotisationProvider.notifier).updateCotisation(cotisation);
@@ -1473,6 +1732,7 @@ class _CotisationFormScreenState extends ConsumerState<CotisationFormScreen>
 
         Navigator.pop(context);
       } catch (e) {
+        if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Row(
@@ -1490,7 +1750,7 @@ class _CotisationFormScreenState extends ConsumerState<CotisationFormScreen>
           ),
         );
       } finally {
-        setState(() => _isLoading = false);
+        if (mounted) setState(() => _isLoading = false);
       }
     }
   }
@@ -1500,7 +1760,9 @@ class PaymentDialog extends ConsumerStatefulWidget {
   final Cotisation cotisation;
   final Adherent adherent;
 
-  const PaymentDialog({Key? key, required this.cotisation, required this.adherent}) : super(key: key);
+  const PaymentDialog(
+      {Key? key, required this.cotisation, required this.adherent})
+      : super(key: key);
 
   @override
   ConsumerState<PaymentDialog> createState() => _PaymentDialogState();
@@ -1544,7 +1806,6 @@ class _PaymentDialogState extends ConsumerState<PaymentDialog> {
                   ),
                 ),
                 SizedBox(height: 20),
-                
                 DropdownButtonFormField<String>(
                   value: _methodePaiement,
                   decoration: InputDecoration(
@@ -1553,8 +1814,10 @@ class _PaymentDialogState extends ConsumerState<PaymentDialog> {
                   ),
                   items: [
                     DropdownMenuItem(value: 'Espèce', child: Text('Espèce')),
-                    DropdownMenuItem(value: 'Mobile Money', child: Text('Mobile Money')),
-                    DropdownMenuItem(value: 'Virement', child: Text('Virement')),
+                    DropdownMenuItem(
+                        value: 'Mobile Money', child: Text('Mobile Money')),
+                    DropdownMenuItem(
+                        value: 'Virement', child: Text('Virement')),
                     DropdownMenuItem(value: 'Chèque', child: Text('Chèque')),
                   ],
                   onChanged: (value) {
@@ -1564,7 +1827,6 @@ class _PaymentDialogState extends ConsumerState<PaymentDialog> {
                   },
                 ),
                 SizedBox(height: 16),
-                
                 TextFormField(
                   controller: _montantController,
                   decoration: InputDecoration(
@@ -1585,7 +1847,6 @@ class _PaymentDialogState extends ConsumerState<PaymentDialog> {
                   },
                 ),
                 SizedBox(height: 16),
-                
                 TextFormField(
                   controller: _notesController,
                   decoration: InputDecoration(
@@ -1616,7 +1877,7 @@ class _PaymentDialogState extends ConsumerState<PaymentDialog> {
     if (_formKey.currentState?.validate() == true) {
       final montant = int.parse(_montantController.text);
       final nouveauMontantPaye = widget.cotisation.montantPaye + montant;
-      
+
       // 1. Créer l'enregistrement de paiement
       final paiement = Paiement(
         adherentId: widget.adherent.id,
@@ -1630,16 +1891,17 @@ class _PaymentDialogState extends ConsumerState<PaymentDialog> {
 
       // 2. Ajouter le paiement (notifie paiementProvider)
       ref.read(paiementProvider.notifier).addPaiement(paiement);
-      
+
       // 3. Mettre à jour la cotisation (notifie cotisationProvider)
       final cotisationMaj = widget.cotisation.copyWith(
         montantPaye: nouveauMontantPaye,
         dateModification: DateTime.now(),
-        motifModification: 'Paiement de $montant FCFA par $_methodePaiement${_notesController.text.isNotEmpty ? ' - ${_notesController.text}' : ''}',
+        motifModification:
+            'Paiement de $montant FCFA par $_methodePaiement${_notesController.text.isNotEmpty ? ' - ${_notesController.text}' : ''}',
       );
 
       ref.read(cotisationProvider.notifier).updateCotisation(cotisationMaj);
-      
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Paiement de $montant FCFA enregistré avec succès!'),
@@ -1670,13 +1932,16 @@ class _PaymentDialogState extends ConsumerState<PaymentDialog> {
 class GlobalCotisationDialog extends ConsumerStatefulWidget {
   final int anneeActuelle;
 
-  const GlobalCotisationDialog({Key? key, required this.anneeActuelle}) : super(key: key);
+  const GlobalCotisationDialog({Key? key, required this.anneeActuelle})
+      : super(key: key);
 
   @override
-  ConsumerState<GlobalCotisationDialog> createState() => _GlobalCotisationDialogState();
+  ConsumerState<GlobalCotisationDialog> createState() =>
+      _GlobalCotisationDialogState();
 }
 
-class _GlobalCotisationDialogState extends ConsumerState<GlobalCotisationDialog> {
+class _GlobalCotisationDialogState
+    extends ConsumerState<GlobalCotisationDialog> {
   final _formKey = GlobalKey<FormState>();
   final _anneeController = TextEditingController();
   final _montantController = TextEditingController();
@@ -1703,7 +1968,12 @@ class _GlobalCotisationDialogState extends ConsumerState<GlobalCotisationDialog>
         children: [
           Icon(Icons.group_add, color: AppColors.primary),
           SizedBox(width: 12),
-          Text('Ajout Global de Cotisations'),
+          Expanded(
+            child: Text(
+              'Ajout Global de Cotisations',
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
         ],
       ),
       content: Form(
@@ -1730,14 +2000,16 @@ class _GlobalCotisationDialogState extends ConsumerState<GlobalCotisationDialog>
                 if (value?.isEmpty == true) return 'Champ obligatoire';
                 final annee = int.tryParse(value!);
                 if (annee == null) return 'Année invalide';
-                if (annee < 2000 || annee > 2100) return 'Année hors plage valide';
+                if (annee < 2000 || annee > 2100)
+                  return 'Année hors plage valide';
                 return null;
               },
             ),
             SizedBox(height: 16),
             CheckboxListTile(
               title: Text('Utiliser un montant personnalisé'),
-              subtitle: Text('Sinon, le montant par défaut de chaque adhérent sera utilisé'),
+              subtitle: Text(
+                  'Sinon, le montant par défaut de chaque adhérent sera utilisé'),
               value: _useCustomAmount,
               onChanged: (value) {
                 setState(() {
@@ -1799,14 +2071,16 @@ class _GlobalCotisationDialogState extends ConsumerState<GlobalCotisationDialog>
 
       try {
         final annee = int.parse(_anneeController.text);
-        final montantPersonnalise = _useCustomAmount && _montantController.text.isNotEmpty
-            ? int.parse(_montantController.text)
-            : null;
+        final montantPersonnalise =
+            _useCustomAmount && _montantController.text.isNotEmpty
+                ? int.parse(_montantController.text)
+                : null;
 
         await ref.read(cotisationProvider.notifier).ajouterCotisationGlobale(
-          annee,
-          montantPersonnalise: montantPersonnalise,
-        );
+              annee,
+              montantPersonnalise: montantPersonnalise,
+            );
+        if (!mounted) return;
 
         Navigator.pop(context);
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1826,6 +2100,7 @@ class _GlobalCotisationDialogState extends ConsumerState<GlobalCotisationDialog>
           ),
         );
       } catch (e) {
+        if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Row(
@@ -1843,7 +2118,7 @@ class _GlobalCotisationDialogState extends ConsumerState<GlobalCotisationDialog>
           ),
         );
       } finally {
-        setState(() => _isLoading = false);
+        if (mounted) setState(() => _isLoading = false);
       }
     }
   }

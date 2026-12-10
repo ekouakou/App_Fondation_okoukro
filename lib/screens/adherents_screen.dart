@@ -30,12 +30,11 @@ class AdherentsScreen extends ConsumerStatefulWidget {
   ConsumerState<AdherentsScreen> createState() => _AdherentsScreenState();
 }
 
-class _AdherentsScreenState extends ConsumerState<AdherentsScreen> 
+class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
     with TickerProviderStateMixin {
-  
   // Tab controller
   late TabController _tabController;
-  
+
   // Animation controllers
   late AnimationController _fabAnimationController;
   late AnimationController _listAnimationController;
@@ -45,16 +44,16 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
   @override
   void initState() {
     super.initState();
-    
+
     // Initialiser le TabController
     _tabController = TabController(length: 3, vsync: this);
-    
+
     // Animation pour le FloatingActionButton
     _fabAnimationController = AnimationController(
       duration: const Duration(milliseconds: 600),
       vsync: this,
     );
-    
+
     _fabScaleAnimation = Tween<double>(
       begin: 0.0,
       end: 1.0,
@@ -62,7 +61,7 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
       parent: _fabAnimationController,
       curve: Curves.elasticOut,
     ));
-    
+
     _fabSlideAnimation = Tween<Offset>(
       begin: const Offset(0, 1.5),
       end: Offset.zero,
@@ -70,13 +69,13 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
       parent: _fabAnimationController,
       curve: Curves.easeOutBack,
     ));
-    
+
     // Animation pour la liste
     _listAnimationController = AnimationController(
       duration: const Duration(milliseconds: 800),
       vsync: this,
     );
-    
+
     // Démarrer les animations
     _fabAnimationController.forward();
     _listAnimationController.forward();
@@ -131,28 +130,38 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
                         const SizedBox(height: 24),
                         Text(
                           'Erreur de chargement',
-                          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.getTextColor(ThemeService().isDarkMode),
-                          ),
+                          style: Theme.of(context)
+                              .textTheme
+                              .headlineSmall
+                              ?.copyWith(
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.getTextColor(
+                                    ThemeService().isDarkMode),
+                              ),
                         ),
                         const SizedBox(height: 8),
                         Text(
                           error.toString(),
                           textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            color: AppColors.getTextColor(ThemeService().isDarkMode, type: TextType.secondary),
-                          ),
+                          style:
+                              Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                    color: AppColors.getTextColor(
+                                        ThemeService().isDarkMode,
+                                        type: TextType.secondary),
+                                  ),
                         ),
                         const SizedBox(height: 24),
                         ElevatedButton.icon(
-                          onPressed: () => ref.read(adherentProvider.notifier).loadAdherents(),
+                          onPressed: () => ref
+                              .read(adherentProvider.notifier)
+                              .loadAdherents(),
                           icon: const Icon(Icons.refresh),
                           label: const Text('Réessayer'),
                           style: ElevatedButton.styleFrom(
                             backgroundColor: AppColors.primary,
                             foregroundColor: AppColors.white,
-                            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 24, vertical: 12),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
                             ),
@@ -168,40 +177,42 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
           ],
         ),
       ),
-      floatingActionButton: (canWrite && _tabController.index != 2) ? Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(16),
-          boxShadow: AppDimensions.getBottomSheetShadow(context),
-        ),
-        child: FloatingActionButton.extended(
-          onPressed: _showAddAdherentDialog,
-          icon: Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.2),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: const Icon(
-              Icons.add,
-              color: Colors.white,
-              size: 20,
-            ),
-          ),
-          label: const Text(
-            'Ajouter',
-            style: TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.w600,
-              fontSize: 14,
-            ),
-          ),
-          backgroundColor: AppColors.primary,
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-        ),
-      ) : null,
+      floatingActionButton: (canWrite && _tabController.index != 2)
+          ? Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: AppDimensions.getBottomSheetShadow(context),
+              ),
+              child: FloatingActionButton.extended(
+                onPressed: _showAddAdherentDialog,
+                icon: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.2),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Icon(
+                    Icons.add,
+                    color: Colors.white,
+                    size: 20,
+                  ),
+                ),
+                label: const Text(
+                  'Ajouter',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 14,
+                  ),
+                ),
+                backgroundColor: AppColors.primary,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+              ),
+            )
+          : null,
     );
   }
 
@@ -219,10 +230,12 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
                   children: [
                     Text(
                       'Adhérents',
-                      style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.getTextColor(ThemeService().isDarkMode),
-                      ),
+                      style:
+                          Theme.of(context).textTheme.headlineMedium?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.getTextColor(
+                                    ThemeService().isDarkMode),
+                              ),
                     ),
                     const SizedBox(height: 4),
                     Consumer(
@@ -231,9 +244,14 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
                         return adherentsAsync.when(
                           data: (adherents) => Text(
                             '${adherents.length} adhérent(s)',
-                            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              color: AppColors.getTextColor(ThemeService().isDarkMode, type: TextType.secondary),
-                            ),
+                            style: Theme.of(context)
+                                .textTheme
+                                .bodyMedium
+                                ?.copyWith(
+                                  color: AppColors.getTextColor(
+                                      ThemeService().isDarkMode,
+                                      type: TextType.secondary),
+                                ),
                           ),
                           loading: () => const SizedBox(),
                           error: (_, __) => const SizedBox(),
@@ -270,8 +288,10 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
                     borderRadius: BorderRadius.circular(12),
                   ),
                   itemBuilder: (context) {
-                    final isSuperAdmin =
-                        provider.Provider.of<AuthService>(context, listen: false).isSuperAdmin;
+                    final isSuperAdmin = provider.Provider.of<AuthService>(
+                            context,
+                            listen: false)
+                        .isSuperAdmin;
                     return [
                       if (isSuperAdmin)
                         PopupMenuItem(
@@ -287,7 +307,8 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
                               Text(
                                 'Importer liste',
                                 style: TextStyle(
-                                  color: AppColors.getTextColor(ThemeService().isDarkMode),
+                                  color: AppColors.getTextColor(
+                                      ThemeService().isDarkMode),
                                   fontWeight: FontWeight.w500,
                                 ),
                               ),
@@ -321,14 +342,16 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
                           children: [
                             Icon(
                               Icons.tune,
-                              color: AppColors.getTextColor(ThemeService().isDarkMode),
+                              color: AppColors.getTextColor(
+                                  ThemeService().isDarkMode),
                               size: 20,
                             ),
                             const SizedBox(width: 12),
                             Text(
                               'Filtrer',
                               style: TextStyle(
-                                color: AppColors.getTextColor(ThemeService().isDarkMode),
+                                color: AppColors.getTextColor(
+                                    ThemeService().isDarkMode),
                                 fontWeight: FontWeight.w500,
                               ),
                             ),
@@ -380,9 +403,11 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
         // Onglet 1: Tous les adhérents
         _buildAdherentsList(adherents),
         // Onglet 2: Adhérents actifs uniquement
-        _buildAdherentsList(adherents.where((a) => a.estActif == true).toList()),
+        _buildAdherentsList(
+            adherents.where((a) => a.estActif == true).toList()),
         // Onglet 3: Adhérents inactifs uniquement
-        _buildAdherentsList(adherents.where((a) => a.estActif == false).toList()),
+        _buildAdherentsList(
+            adherents.where((a) => a.estActif == false).toList()),
       ],
     );
   }
@@ -399,15 +424,18 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
         icon: Icons.people_outline,
         title: searchQuery.isEmpty ? 'Aucun adhérent' : 'Aucun résultat',
         subtitle: searchQuery.isEmpty
-            ? (canWrite ? 'Ajoutez votre premier adhérent' : 'Aucun adhérent enregistré')
+            ? (canWrite
+                ? 'Ajoutez votre premier adhérent'
+                : 'Aucun adhérent enregistré')
             : 'Essayez une autre recherche',
         action: canWrite && searchQuery.isEmpty && _tabController.index != 2
             ? FloatingActionButton(
-          onPressed: _showAddAdherentDialog,
-          elevation: 0,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          child: Icon(Icons.add),
-        )
+                onPressed: _showAddAdherentDialog,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16)),
+                child: Icon(Icons.add),
+              )
             : null,
       );
     }
@@ -427,8 +455,10 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
             animation: _listAnimationController,
             builder: (context, child) {
               final animationDelay = (index * 100).clamp(0, 800);
-              final animationValue = (_listAnimationController.value * 1000 - animationDelay) / 1000;
-              
+              final animationValue =
+                  (_listAnimationController.value * 1000 - animationDelay) /
+                      1000;
+
               return SlideTransition(
                 position: Tween<Offset>(
                   begin: const Offset(0.3, 0),
@@ -466,7 +496,7 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
   Widget _buildAdherentCard(Adherent adherent) {
     final isDarkMode = ThemeService().isDarkMode;
     final isActive = adherent.estActif;
-    
+
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
@@ -490,12 +520,12 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
                     width: 40,
                     height: 40,
                     decoration: BoxDecoration(
-                      color: isActive 
+                      color: isActive
                           ? AppColors.primary.withOpacity(0.08)
                           : AppColors.grey400.withOpacity(0.05),
                       borderRadius: BorderRadius.circular(20),
                       border: Border.all(
-                        color: isActive 
+                        color: isActive
                             ? AppColors.primary.withOpacity(0.2)
                             : AppColors.grey400.withOpacity(0.1),
                         width: 1,
@@ -512,7 +542,7 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
                               errorBuilder: (context, error, stackTrace) {
                                 return Icon(
                                   Icons.person,
-                                  color: isActive 
+                                  color: isActive
                                       ? AppColors.primary.withOpacity(0.6)
                                       : AppColors.grey400.withOpacity(0.6),
                                   size: 20,
@@ -522,7 +552,7 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
                           )
                         : Icon(
                             Icons.person,
-                            color: isActive 
+                            color: isActive
                                 ? AppColors.primary.withOpacity(0.6)
                                 : AppColors.grey400.withOpacity(0.6),
                             size: 20,
@@ -558,12 +588,12 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
                               vertical: 2,
                             ),
                             decoration: BoxDecoration(
-                              color: isActive 
+                              color: isActive
                                   ? AppColors.success.withOpacity(0.08)
                                   : AppColors.error.withOpacity(0.08),
                               borderRadius: BorderRadius.circular(6),
                               border: Border.all(
-                                color: isActive 
+                                color: isActive
                                     ? AppColors.success.withOpacity(0.2)
                                     : AppColors.error.withOpacity(0.2),
                                 width: 0.5,
@@ -572,8 +602,8 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
                             child: Text(
                               isActive ? 'Actif' : 'Inactif',
                               style: TextStyle(
-                                color: isActive 
-                                    ? AppColors.success 
+                                color: isActive
+                                    ? AppColors.success
                                     : AppColors.error,
                                 fontSize: 8,
                                 fontWeight: FontWeight.w500,
@@ -589,7 +619,8 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
                           Icon(
                             Icons.phone_outlined,
                             size: 12,
-                            color: AppColors.getTextColor(isDarkMode, type: TextType.secondary),
+                            color: AppColors.getTextColor(isDarkMode,
+                                type: TextType.secondary),
                           ),
                           const SizedBox(width: 4),
                           Expanded(
@@ -597,7 +628,8 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
                               adherent.telephone,
                               style: TextStyle(
                                 fontSize: 12,
-                                color: AppColors.getTextColor(isDarkMode, type: TextType.secondary),
+                                color: AppColors.getTextColor(isDarkMode,
+                                    type: TextType.secondary),
                               ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -607,14 +639,17 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
                           Icon(
                             Icons.calendar_today_outlined,
                             size: 12,
-                            color: AppColors.getTextColor(isDarkMode, type: TextType.tertiary),
+                            color: AppColors.getTextColor(isDarkMode,
+                                type: TextType.tertiary),
                           ),
                           const SizedBox(width: 4),
                           Text(
-                            DateFormat('dd MMM yyyy').format(adherent.dateAdhesion),
+                            DateFormat('dd MMM yyyy')
+                                .format(adherent.dateAdhesion),
                             style: TextStyle(
                               fontSize: 11,
-                              color: AppColors.getTextColor(isDarkMode, type: TextType.tertiary),
+                              color: AppColors.getTextColor(isDarkMode,
+                                  type: TextType.tertiary),
                             ),
                           ),
                         ],
@@ -628,15 +663,17 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
                   icon: Icon(
                     Icons.more_vert,
                     size: 18,
-                    color: AppColors.getTextColor(isDarkMode, type: TextType.secondary),
+                    color: AppColors.getTextColor(isDarkMode,
+                        type: TextType.secondary),
                   ),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(8),
                   ),
                   elevation: 4,
                   itemBuilder: (context) {
-                    final authService =
-                        provider.Provider.of<AuthService>(context, listen: false);
+                    final authService = provider.Provider.of<AuthService>(
+                        context,
+                        listen: false);
                     final canWrite = authService.canWrite;
                     final isSuperAdmin = authService.isSuperAdmin;
                     return [
@@ -683,13 +720,42 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
                             ],
                           ),
                         ),
+                        if (adherent.estActif)
+                          PopupMenuItem(
+                            value: 'add_cotisation',
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.payments_outlined,
+                                  color: AppColors.success,
+                                  size: 18,
+                                ),
+                                const SizedBox(width: 10),
+                                Text(
+                                  'Ajouter cotisation',
+                                  style: TextStyle(
+                                    color: AppColors.getTextColor(isDarkMode),
+                                    fontWeight: FontWeight.w500,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                      // Activer/désactiver/supprimer un compte : réservé au super admin.
+                      if (isSuperAdmin) ...[
                         PopupMenuItem(
                           value: 'toggle',
                           child: Row(
                             children: [
                               Icon(
-                                adherent.estActif ? Icons.block_outlined : Icons.check_circle_outline,
-                                color: adherent.estActif ? AppColors.warning : AppColors.success,
+                                adherent.estActif
+                                    ? Icons.block_outlined
+                                    : Icons.check_circle_outline,
+                                color: adherent.estActif
+                                    ? AppColors.warning
+                                    : AppColors.success,
                                 size: 18,
                               ),
                               const SizedBox(width: 10),
@@ -704,29 +770,6 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
                             ],
                           ),
                         ),
-                        PopupMenuItem(
-                          value: 'add_cotisation',
-                          child: Row(
-                            children: [
-                              Icon(
-                                Icons.payments_outlined,
-                                color: AppColors.success,
-                                size: 18,
-                              ),
-                              const SizedBox(width: 10),
-                              Text(
-                                'Ajouter cotisation',
-                                style: TextStyle(
-                                  color: AppColors.getTextColor(isDarkMode),
-                                  fontWeight: FontWeight.w500,
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                      if (isSuperAdmin)
                         PopupMenuItem(
                           value: 'delete',
                           child: Row(
@@ -748,6 +791,7 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
                             ],
                           ),
                         ),
+                      ],
                     ];
                   },
                 ),
@@ -893,7 +937,12 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
               size: 24,
             ),
             const SizedBox(width: 12),
-            Text('⚠️ ATTENTION - Suppression totale'),
+            Expanded(
+              child: Text(
+                '⚠️ ATTENTION - Suppression totale',
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
           ],
         ),
         content: Column(
@@ -903,9 +952,9 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
             Text(
               'Cette action va SUPPRIMER DÉFINITIVEMENT:',
               style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                color: AppColors.error,
-                fontWeight: FontWeight.w700,
-              ),
+                    color: AppColors.error,
+                    fontWeight: FontWeight.w700,
+                  ),
             ),
             const SizedBox(height: 16),
             ...[
@@ -914,19 +963,19 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
               '❌ Tout l\'historique des paiements',
               '❌ Tous les rapports générés',
             ].map((item) => Padding(
-              padding: const EdgeInsets.symmetric(vertical: 3),
-              child: Row(
-                children: [
-                  Text(
-                    item,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: AppColors.error,
-                      fontWeight: FontWeight.w600,
-                    ),
+                  padding: const EdgeInsets.symmetric(vertical: 3),
+                  child: Row(
+                    children: [
+                      Text(
+                        item,
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                              color: AppColors.error,
+                              fontWeight: FontWeight.w600,
+                            ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-            )),
+                )),
             const SizedBox(height: 20),
             Container(
               padding: const EdgeInsets.all(16),
@@ -951,10 +1000,11 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
                       Expanded(
                         child: Text(
                           'Cette action est IRRÉVERSIBLE!',
-                          style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                            color: AppColors.error,
-                            fontWeight: FontWeight.w800,
-                          ),
+                          style:
+                              Theme.of(context).textTheme.bodyLarge?.copyWith(
+                                    color: AppColors.error,
+                                    fontWeight: FontWeight.w800,
+                                  ),
                         ),
                       ),
                     ],
@@ -963,9 +1013,9 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
                   Text(
                     'Aucune récupération ne sera possible.',
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: AppColors.error,
-                      fontWeight: FontWeight.w500,
-                    ),
+                          color: AppColors.error,
+                          fontWeight: FontWeight.w500,
+                        ),
                     textAlign: TextAlign.center,
                   ),
                 ],
@@ -1027,8 +1077,9 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
             Text(
               'Veuillez patienter',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: AppColors.getTextColor(ThemeService().isDarkMode, type: TextType.secondary),
-              ),
+                    color: AppColors.getTextColor(ThemeService().isDarkMode,
+                        type: TextType.secondary),
+                  ),
             ),
           ],
         ),
@@ -1038,6 +1089,7 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
     try {
       // Exécuter la suppression de toutes les données
       await ref.read(adherentProvider.notifier).clearAllData();
+      if (!mounted) return;
 
       // Fermer le dialogue de chargement
       Navigator.pop(context);
@@ -1068,8 +1120,8 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
       // Réinitialiser les animations de la liste
       _listAnimationController.reset();
       _listAnimationController.forward();
-
     } catch (error) {
+      if (!mounted) return;
       // Fermer le dialogue de chargement
       Navigator.pop(context);
 
@@ -1107,7 +1159,12 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
               size: 24,
             ),
             const SizedBox(width: 12),
-            Text('Importer nouvelle liste'),
+            Expanded(
+              child: Text(
+                'Importer nouvelle liste',
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
           ],
         ),
         content: Column(
@@ -1124,12 +1181,12 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
               '✅ Importer la nouvelle liste de 39 adhérents',
               '✅ Conserver les cotisations et paiements existants',
             ].map((item) => Padding(
-              padding: const EdgeInsets.symmetric(vertical: 2),
-              child: Text(
-                item,
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-            )),
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: Text(
+                    item,
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
+                )),
             const SizedBox(height: 16),
             Container(
               padding: const EdgeInsets.all(12),
@@ -1152,9 +1209,9 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
                     child: Text(
                       'Cette action est irréversible!',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: AppColors.warning,
-                        fontWeight: FontWeight.w600,
-                      ),
+                            color: AppColors.warning,
+                            fontWeight: FontWeight.w600,
+                          ),
                     ),
                   ),
                 ],
@@ -1198,8 +1255,9 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
             Text(
               'Veuillez patienter',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: AppColors.getTextColor(ThemeService().isDarkMode, type: TextType.secondary),
-              ),
+                    color: AppColors.getTextColor(ThemeService().isDarkMode,
+                        type: TextType.secondary),
+                  ),
             ),
           ],
         ),
@@ -1428,7 +1486,10 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
       ];
 
       // Exécuter l'importation
-      await ref.read(adherentProvider.notifier).resetWithNewAdherents(newAdherents);
+      await ref
+          .read(adherentProvider.notifier)
+          .resetWithNewAdherents(newAdherents);
+      if (!mounted) return;
 
       // Fermer le dialogue de chargement
       Navigator.pop(context);
@@ -1456,8 +1517,8 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
       // Réinitialiser les animations de la liste
       _listAnimationController.reset();
       _listAnimationController.forward();
-
     } catch (error) {
+      if (!mounted) return;
       // Fermer le dialogue de chargement
       Navigator.pop(context);
 
@@ -1522,10 +1583,12 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
 class AdherentDetailsScreen extends ConsumerStatefulWidget {
   final Adherent adherent;
 
-  const AdherentDetailsScreen({Key? key, required this.adherent}) : super(key: key);
+  const AdherentDetailsScreen({Key? key, required this.adherent})
+      : super(key: key);
 
   @override
-  ConsumerState<AdherentDetailsScreen> createState() => _AdherentDetailsScreenState();
+  ConsumerState<AdherentDetailsScreen> createState() =>
+      _AdherentDetailsScreenState();
 }
 
 class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
@@ -1544,9 +1607,9 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
       duration: const Duration(milliseconds: 800),
       vsync: this,
     );
-    
+
     _tabController = TabController(length: 4, vsync: this);
-    
+
     _fadeAnimation = Tween<double>(
       begin: 0.0,
       end: 1.0,
@@ -1554,7 +1617,7 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
       parent: _animationController,
       curve: Curves.easeInOut,
     ));
-    
+
     _slideAnimation = Tween<Offset>(
       begin: const Offset(0, 0.3),
       end: Offset.zero,
@@ -1562,7 +1625,7 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
       parent: _animationController,
       curve: Curves.easeOutCubic,
     ));
-    
+
     _animationController.forward();
   }
 
@@ -1576,7 +1639,7 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
   @override
   Widget build(BuildContext context) {
     final isDarkMode = _themeService.isDarkMode;
-    
+
     return Scaffold(
       backgroundColor: AppColors.getPureBackground(isDarkMode),
       body: CustomScrollView(
@@ -1647,7 +1710,7 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
 
   Widget _buildInformationsTab() {
     final isDarkMode = _themeService.isDarkMode;
-    
+
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: _buildInformationsSection(context),
@@ -1656,7 +1719,7 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
 
   Widget _buildCotisationsTab() {
     final isDarkMode = _themeService.isDarkMode;
-    
+
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -1671,7 +1734,7 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
     return Consumer(
       builder: (context, ref, child) {
         final cotisationsAsync = ref.watch(cotisationProvider);
-        
+
         return cotisationsAsync.when(
           loading: () => Center(
             child: CircularProgressIndicator(
@@ -1700,7 +1763,8 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
                   error.toString(),
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    color: AppColors.getTextColor(isDarkMode, type: TextType.secondary),
+                    color: AppColors.getTextColor(isDarkMode,
+                        type: TextType.secondary),
                   ),
                 ),
                 const SizedBox(height: 16),
@@ -1722,7 +1786,7 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
                 .where((c) => c.adherentId == widget.adherent.id)
                 .toList()
               ..sort((a, b) => b.annee.compareTo(a.annee));
-            
+
             if (adherentCotisations.isEmpty) {
               return Center(
                 child: SingleChildScrollView(
@@ -1732,7 +1796,8 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
                       Icon(
                         Icons.receipt_long_outlined,
                         size: 64,
-                        color: AppColors.getTextColor(isDarkMode, type: TextType.tertiary),
+                        color: AppColors.getTextColor(isDarkMode,
+                            type: TextType.tertiary),
                       ),
                       const SizedBox(height: 16),
                       Text(
@@ -1747,7 +1812,8 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
                         'Cet adhérent n\'a pas encore de cotisation enregistrée',
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          color: AppColors.getTextColor(isDarkMode, type: TextType.secondary),
+                          color: AppColors.getTextColor(isDarkMode,
+                              type: TextType.secondary),
                         ),
                       ),
                       const SizedBox(height: 16),
@@ -1771,7 +1837,8 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
                 // Résumé compact des cotisations
                 Container(
                   margin: const EdgeInsets.only(bottom: 8),
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   decoration: BoxDecoration(
                     color: AppColors.getSurfaceColor(isDarkMode),
                     borderRadius: BorderRadius.circular(6),
@@ -1837,10 +1904,10 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
   Widget _buildCotisationItem(Cotisation cotisation, bool isDarkMode) {
     final canWrite = provider.Provider.of<AuthService>(context).canWrite;
     final estSoldee = cotisation.estSoldee;
-    final statusColor = estSoldee 
-        ? AppColors.success 
-        : cotisation.montantPaye > 0 
-            ? AppColors.warning 
+    final statusColor = estSoldee
+        ? AppColors.success
+        : cotisation.montantPaye > 0
+            ? AppColors.warning
             : AppColors.error;
     final isExpanded = _expandedCotisations.contains(cotisation.id);
 
@@ -1859,7 +1926,7 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
             : cotisation.montantPaye > 0
                 ? const Color(0xFF92400E)
                 : const Color(0xFF991B1B));
-    
+
     return GestureDetector(
       onTap: () {
         setState(() {
@@ -1876,7 +1943,9 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
           color: AppColors.getSurfaceColor(isDarkMode),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: isDarkMode ? AppColors.white.withOpacity(0.08) : AppColors.grey200,
+            color: isDarkMode
+                ? AppColors.white.withOpacity(0.08)
+                : AppColors.grey200,
             width: 1.0,
           ),
           boxShadow: [
@@ -1923,7 +1992,8 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
                             ),
                             const SizedBox(width: 8),
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 3),
                               decoration: BoxDecoration(
                                 color: statusBgColor,
                                 borderRadius: BorderRadius.circular(6),
@@ -1945,7 +2015,8 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
                             Text(
                               cotisation.montantFormate,
                               style: TextStyle(
-                                color: AppColors.getTextColor(isDarkMode, type: TextType.secondary),
+                                color: AppColors.getTextColor(isDarkMode,
+                                    type: TextType.secondary),
                                 fontWeight: FontWeight.w600,
                                 fontSize: 11,
                               ),
@@ -1979,9 +2050,12 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
                       ),
                       const SizedBox(height: 4),
                       Icon(
-                        isExpanded ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down,
+                        isExpanded
+                            ? Icons.keyboard_arrow_up
+                            : Icons.keyboard_arrow_down,
                         size: 18,
-                        color: AppColors.getTextColor(isDarkMode, type: TextType.tertiary),
+                        color: AppColors.getTextColor(isDarkMode,
+                            type: TextType.tertiary),
                       ),
                     ],
                   ),
@@ -1993,7 +2067,9 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
                 child: LinearProgressIndicator(
                   value: (cotisation.pourcentagePaye / 100).clamp(0.0, 1.0),
                   minHeight: 4,
-                  backgroundColor: isDarkMode ? AppColors.white.withOpacity(0.08) : AppColors.grey200,
+                  backgroundColor: isDarkMode
+                      ? AppColors.white.withOpacity(0.08)
+                      : AppColors.grey200,
                   valueColor: AlwaysStoppedAnimation<Color>(statusColor),
                 ),
               ),
@@ -2017,7 +2093,8 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
                         borderRadius: BorderRadius.circular(8),
                         onTap: () => _showPaymentDialog(cotisation),
                         child: const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          padding:
+                              EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
@@ -2060,7 +2137,8 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
                           'Déjà payé',
                           style: TextStyle(
                             fontSize: 11,
-                            color: AppColors.getTextColor(isDarkMode, type: TextType.secondary),
+                            color: AppColors.getTextColor(isDarkMode,
+                                type: TextType.secondary),
                           ),
                         ),
                         const SizedBox(height: 2),
@@ -2081,7 +2159,8 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
                           'Reste à payer',
                           style: TextStyle(
                             fontSize: 11,
-                            color: AppColors.getTextColor(isDarkMode, type: TextType.secondary),
+                            color: AppColors.getTextColor(isDarkMode,
+                                type: TextType.secondary),
                           ),
                         ),
                         const SizedBox(height: 2),
@@ -2090,7 +2169,9 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.bold,
-                            color: cotisation.resteAPayer > 0 ? AppColors.error : AppColors.success,
+                            color: cotisation.resteAPayer > 0
+                                ? AppColors.error
+                                : AppColors.success,
                           ),
                         ),
                       ],
@@ -2126,7 +2207,7 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
 
   Widget _buildPaiementsTab() {
     final isDarkMode = _themeService.isDarkMode;
-    
+
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -2141,7 +2222,7 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
     return Consumer(
       builder: (context, ref, child) {
         final paiementsAsync = ref.watch(paiementProvider);
-        
+
         return paiementsAsync.when(
           loading: () => Center(
             child: CircularProgressIndicator(
@@ -2170,7 +2251,8 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
                   error.toString(),
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    color: AppColors.getTextColor(isDarkMode, type: TextType.secondary),
+                    color: AppColors.getTextColor(isDarkMode,
+                        type: TextType.secondary),
                   ),
                 ),
                 const SizedBox(height: 16),
@@ -2192,7 +2274,7 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
                 .where((p) => p.adherentId == widget.adherent.id)
                 .toList()
               ..sort((a, b) => b.datePaiement.compareTo(a.datePaiement));
-            
+
             if (adherentPaiements.isEmpty) {
               return Center(
                 child: SingleChildScrollView(
@@ -2202,7 +2284,8 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
                       Icon(
                         Icons.payment_outlined,
                         size: 64,
-                        color: AppColors.getTextColor(isDarkMode, type: TextType.tertiary),
+                        color: AppColors.getTextColor(isDarkMode,
+                            type: TextType.tertiary),
                       ),
                       const SizedBox(height: 16),
                       Text(
@@ -2217,7 +2300,8 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
                         'Cet adhérent n\'a pas encore effectué de paiement',
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          color: AppColors.getTextColor(isDarkMode, type: TextType.secondary),
+                          color: AppColors.getTextColor(isDarkMode,
+                              type: TextType.secondary),
                         ),
                       ),
                       const SizedBox(height: 16),
@@ -2244,7 +2328,8 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
                 // Résumé compact des paiements
                 Container(
                   margin: const EdgeInsets.only(bottom: 8),
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   decoration: BoxDecoration(
                     color: AppColors.getSurfaceColor(isDarkMode),
                     borderRadius: BorderRadius.circular(6),
@@ -2333,7 +2418,7 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
                   ),
                 ),
                 const SizedBox(width: 8),
-                
+
                 // Informations principales
                 Expanded(
                   child: Column(
@@ -2352,7 +2437,8 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
                           ),
                           const SizedBox(width: 6),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 4, vertical: 1),
                             decoration: BoxDecoration(
                               color: AppColors.success.withOpacity(0.1),
                               borderRadius: BorderRadius.circular(4),
@@ -2375,13 +2461,16 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
                           Icon(
                             Icons.calendar_today_outlined,
                             size: 10,
-                            color: AppColors.getTextColor(isDarkMode, type: TextType.tertiary),
+                            color: AppColors.getTextColor(isDarkMode,
+                                type: TextType.tertiary),
                           ),
                           const SizedBox(width: 3),
                           Text(
-                            DateFormat('dd MMM yyyy').format(paiement.datePaiement),
+                            DateFormat('dd MMM yyyy')
+                                .format(paiement.datePaiement),
                             style: TextStyle(
-                              color: AppColors.getTextColor(isDarkMode, type: TextType.secondary),
+                              color: AppColors.getTextColor(isDarkMode,
+                                  type: TextType.secondary),
                               fontSize: 10,
                             ),
                           ),
@@ -2389,14 +2478,16 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
                           Icon(
                             Icons.credit_card_outlined,
                             size: 10,
-                            color: AppColors.getTextColor(isDarkMode, type: TextType.tertiary),
+                            color: AppColors.getTextColor(isDarkMode,
+                                type: TextType.tertiary),
                           ),
                           const SizedBox(width: 3),
                           Expanded(
                             child: Text(
                               paiement.methodeFormate,
                               style: TextStyle(
-                                color: AppColors.getTextColor(isDarkMode, type: TextType.secondary),
+                                color: AppColors.getTextColor(isDarkMode,
+                                    type: TextType.secondary),
                                 fontSize: 10,
                               ),
                               maxLines: 1,
@@ -2408,7 +2499,7 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
                     ],
                   ),
                 ),
-                
+
                 // Notes compactes si présentes
                 if (paiement.notes != null && paiement.notes!.isNotEmpty) ...[
                   Container(
@@ -2437,7 +2528,7 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
 
   Widget _buildHistoriqueTab() {
     final isDarkMode = _themeService.isDarkMode;
-    
+
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -2448,7 +2539,8 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
     );
   }
 
-  Widget _buildSectionHeader(String title, IconData icon, Color color, bool isDarkMode) {
+  Widget _buildSectionHeader(
+      String title, IconData icon, Color color, bool isDarkMode) {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -2548,12 +2640,12 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
         final details = item['details'] as String;
         final icon = item['icon'] as IconData;
         final color = item['color'] as Color;
-        
+
         // Formatter le timestamp
         final now = DateTime.now();
         final difference = now.difference(timestamp);
         String timeAgo;
-        
+
         if (difference.inMinutes < 1) {
           timeAgo = 'À l\'instant';
         } else if (difference.inMinutes < 60) {
@@ -2565,7 +2657,7 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
         } else {
           timeAgo = DateFormat('dd MMM yyyy', 'fr').format(timestamp);
         }
-        
+
         return Container(
           margin: const EdgeInsets.only(bottom: 16),
           child: Row(
@@ -2595,7 +2687,8 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
                     Container(
                       width: 2,
                       height: 60,
-                      color: AppColors.getBorderColor(isDarkMode).withOpacity(0.3),
+                      color:
+                          AppColors.getBorderColor(isDarkMode).withOpacity(0.3),
                     ),
                 ],
               ),
@@ -2620,7 +2713,8 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
                       Row(
                         children: [
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 4),
                             decoration: BoxDecoration(
                               color: color.withOpacity(0.1),
                               borderRadius: BorderRadius.circular(12),
@@ -2636,15 +2730,18 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
                           ),
                           const SizedBox(width: 8),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 4),
                             decoration: BoxDecoration(
-                              color: AppColors.getBorderColor(isDarkMode).withOpacity(0.1),
+                              color: AppColors.getBorderColor(isDarkMode)
+                                  .withOpacity(0.1),
                               borderRadius: BorderRadius.circular(12),
                             ),
                             child: Text(
                               entity,
                               style: TextStyle(
-                                color: AppColors.getTextColor(isDarkMode, type: TextType.secondary),
+                                color: AppColors.getTextColor(isDarkMode,
+                                    type: TextType.secondary),
                                 fontSize: 11,
                                 fontWeight: FontWeight.w500,
                               ),
@@ -2654,7 +2751,8 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
                           Text(
                             timeAgo,
                             style: TextStyle(
-                              color: AppColors.getTextColor(isDarkMode, type: TextType.tertiary),
+                              color: AppColors.getTextColor(isDarkMode,
+                                  type: TextType.tertiary),
                               fontSize: 10,
                             ),
                           ),
@@ -2675,16 +2773,19 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
                       Text(
                         details,
                         style: TextStyle(
-                          color: AppColors.getTextColor(isDarkMode, type: TextType.secondary),
+                          color: AppColors.getTextColor(isDarkMode,
+                              type: TextType.secondary),
                           fontSize: 12,
                         ),
                       ),
                       const SizedBox(height: 8),
                       // Timestamp complet
                       Text(
-                        DateFormat('dd MMM yyyy à HH:mm', 'fr').format(timestamp),
+                        DateFormat('dd MMM yyyy à HH:mm', 'fr')
+                            .format(timestamp),
                         style: TextStyle(
-                          color: AppColors.getTextColor(isDarkMode, type: TextType.tertiary),
+                          color: AppColors.getTextColor(isDarkMode,
+                              type: TextType.tertiary),
                           fontSize: 10,
                         ),
                       ),
@@ -2728,7 +2829,7 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: isDarkMode 
+            colors: isDarkMode
                 ? [AppColors.pureBlack, AppColors.pureBlack]
                 : [AppColors.primary.withOpacity(0.05), Colors.transparent],
           ),
@@ -2736,6 +2837,7 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
       ),
     );
   }
+
   Widget _buildProfileHeader(bool isDarkMode) {
     return Container(
       margin: const EdgeInsets.all(16),
@@ -2804,7 +2906,9 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
                       children: [
                         _buildStatusBadge(
                           widget.adherent.estActif ? '✓ Actif' : '✗ Inactif',
-                          widget.adherent.estActif ? AppColors.success : AppColors.error,
+                          widget.adherent.estActif
+                              ? AppColors.success
+                              : AppColors.error,
                         ),
                         const SizedBox(width: 8),
                         _buildStatusBadge(
@@ -2857,7 +2961,7 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
         // Récupérer les vraies données de l'adhérent
         final cotisationsAsync = ref.watch(cotisationProvider);
         final paiementsAsync = ref.watch(paiementProvider);
-        
+
         return cotisationsAsync.when(
           loading: () => Container(
             margin: const EdgeInsets.symmetric(horizontal: 16),
@@ -2869,31 +2973,36 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
           ),
           data: (cotisations) {
             // Calculer les vraies statistiques
-            final adherentCotisations = cotisations.where((c) => c.adherentId == widget.adherent.id).toList();
-            final totalCotisations = adherentCotisations.fold<int>(0, (sum, c) => sum + c.montantAnnuel);
-            final totalPaye = adherentCotisations.fold<int>(0, (sum, c) => sum + c.montantPaye);
-            
+            final adherentCotisations = cotisations
+                .where((c) => c.adherentId == widget.adherent.id)
+                .toList();
+            final totalCotisations = adherentCotisations.fold<int>(
+                0, (sum, c) => sum + c.montantAnnuel);
+            final totalPaye = adherentCotisations.fold<int>(
+                0, (sum, c) => sum + c.montantPaye);
+
             // Calculer les totaux de l'association
-            final totalCotisationsAssociation = cotisations.fold<int>(0, (sum, c) => sum + c.montantAnnuel);
-            final totalPayeAssociation = cotisations.fold<int>(0, (sum, c) => sum + c.montantPaye);
-            
+            final totalCotisationsAssociation =
+                cotisations.fold<int>(0, (sum, c) => sum + c.montantAnnuel);
+            final totalPayeAssociation =
+                cotisations.fold<int>(0, (sum, c) => sum + c.montantPaye);
+
             // Calculer le bénéfice estimé de l'association (paiements - dépenses estimées)
             // Pour l'exemple, on considère que 70% des cotisations sont des bénéfices nets
             final beneficeEstime = (totalPayeAssociation * 0.7).round();
-            
+
             // Calculer les 3 métriques
-            final tauxParticipation = totalCotisations > 0 
+            final tauxParticipation = totalCotisations > 0
                 ? (totalPaye / totalCotisations * 100)
                 : 0.0;
-                
-            final contributionBenefice = beneficeEstime > 0
-                ? (totalPaye / beneficeEstime * 100)
-                : 0.0;
-                
+
+            final contributionBenefice =
+                beneficeEstime > 0 ? (totalPaye / beneficeEstime * 100) : 0.0;
+
             final partBudgetTotal = totalCotisationsAssociation > 0
                 ? (totalCotisations / totalCotisationsAssociation * 100)
                 : 0.0;
-            
+
             // Calculer le dernier paiement (non utilisé actuellement)
             // DateTime? dernierPaiement;
             // if (paiementsAsync.hasValue) {
@@ -2906,7 +3015,7 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
             //         .reduce((a, b) => a.isAfter(b) ? a : b);
             //   }
             // }
-            
+
             return Container(
               margin: const EdgeInsets.symmetric(horizontal: 16),
               child: Column(
@@ -2917,9 +3026,13 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
                       Expanded(
                         child: _buildSummaryCard(
                           title: 'Cotisations Total',
-                          value: '${NumberFormat.currency(locale: 'fr_FR', symbol: '').format(totalCotisations)} FCFA',
-                          subtitle: '${adherentCotisations.length} cotisation(s)',
-                          progress: totalCotisations > 0 ? (totalPaye / totalCotisations).clamp(0.0, 1.0) : 0.0,
+                          value:
+                              '${NumberFormat.currency(locale: 'fr_FR', symbol: '').format(totalCotisations)} FCFA',
+                          subtitle:
+                              '${adherentCotisations.length} cotisation(s)',
+                          progress: totalCotisations > 0
+                              ? (totalPaye / totalCotisations).clamp(0.0, 1.0)
+                              : 0.0,
                           color: AppColors.success,
                           icon: Icons.receipt_long_rounded,
                         ),
@@ -2929,14 +3042,14 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
                         child: _buildSummaryCard(
                           title: 'Taux Participation',
                           value: '${tauxParticipation.toStringAsFixed(1)}%',
-                          subtitle: totalCotisations > 0 
+                          subtitle: totalCotisations > 0
                               ? '${NumberFormat.currency(locale: 'fr_FR', symbol: '').format(totalPaye)} FCFA réglés'
                               : 'Aucune cotisation',
                           progress: (tauxParticipation / 100).clamp(0.0, 1.0),
-                          color: tauxParticipation >= 100 
-                              ? AppColors.success 
-                              : tauxParticipation >= 50 
-                                  ? AppColors.warning 
+                          color: tauxParticipation >= 100
+                              ? AppColors.success
+                              : tauxParticipation >= 50
+                                  ? AppColors.warning
                                   : AppColors.error,
                           icon: Icons.donut_large_rounded,
                         ),
@@ -2952,10 +3065,10 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
                           value: '${contributionBenefice.toStringAsFixed(1)}%',
                           subtitle: 'Sur bénéfice association',
                           progress: (contributionBenefice / 20).clamp(0.0, 1.0),
-                          color: contributionBenefice >= 10 
-                              ? AppColors.success 
-                              : contributionBenefice >= 5 
-                                  ? AppColors.warning 
+                          color: contributionBenefice >= 10
+                              ? AppColors.success
+                              : contributionBenefice >= 5
+                                  ? AppColors.warning
                                   : AppColors.secondary,
                           icon: Icons.trending_up_rounded,
                         ),
@@ -2967,10 +3080,10 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
                           value: '${partBudgetTotal.toStringAsFixed(1)}%',
                           subtitle: 'Budget global assos.',
                           progress: (partBudgetTotal / 20).clamp(0.0, 1.0),
-                          color: partBudgetTotal >= 5 
-                              ? AppColors.primary 
-                              : partBudgetTotal >= 2 
-                                  ? AppColors.warning 
+                          color: partBudgetTotal >= 5
+                              ? AppColors.primary
+                              : partBudgetTotal >= 2
+                                  ? AppColors.warning
                                   : AppColors.secondary,
                           icon: Icons.pie_chart_outline_rounded,
                         ),
@@ -2997,9 +3110,8 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
   }) {
     final isDarkMode = _themeService.isDarkMode;
     final cardBg = AppColors.getSurfaceColor(isDarkMode);
-    final borderColor = isDarkMode 
-        ? AppColors.white.withOpacity(0.08) 
-        : AppColors.grey200;
+    final borderColor =
+        isDarkMode ? AppColors.white.withOpacity(0.08) : AppColors.grey200;
 
     return Container(
       padding: const EdgeInsets.all(12),
@@ -3066,7 +3178,8 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
             title,
             style: TextStyle(
               fontSize: 11,
-              color: AppColors.getTextColor(isDarkMode, type: TextType.secondary),
+              color:
+                  AppColors.getTextColor(isDarkMode, type: TextType.secondary),
               fontWeight: FontWeight.w600,
             ),
             maxLines: 1,
@@ -3087,7 +3200,8 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
             subtitle,
             style: TextStyle(
               fontSize: 9.5,
-              color: AppColors.getTextColor(isDarkMode, type: TextType.tertiary),
+              color:
+                  AppColors.getTextColor(isDarkMode, type: TextType.tertiary),
               fontWeight: FontWeight.w500,
             ),
             maxLines: 1,
@@ -3100,7 +3214,7 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
 
   Widget _buildInformationsSection(BuildContext context) {
     final isDarkMode = _themeService.isDarkMode;
-    
+
     return Container(
       margin: const EdgeInsets.all(0),
       decoration: BoxDecoration(
@@ -3143,13 +3257,14 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
               ],
             ),
           ),
-          
+
           // Information Fields
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20),
             child: Column(
               children: [
-                _buildInfoRow('Téléphone', widget.adherent.telephone, isDarkMode),
+                _buildInfoRow(
+                    'Téléphone', widget.adherent.telephone, isDarkMode),
                 const SizedBox(height: 16),
                 _buildInfoRow('Email', widget.adherent.email, isDarkMode),
                 const SizedBox(height: 16),
@@ -3157,7 +3272,8 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
                 const SizedBox(height: 16),
                 _buildInfoRow(
                   'Date d\'adhésion',
-                  DateFormat('dd MMMM yyyy').format(widget.adherent.dateAdhesion),
+                  DateFormat('dd MMMM yyyy')
+                      .format(widget.adherent.dateAdhesion),
                   isDarkMode,
                 ),
                 const SizedBox(height: 20),
@@ -3179,7 +3295,8 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
             label,
             style: TextStyle(
               fontWeight: FontWeight.w500,
-              color: AppColors.getTextColor(isDarkMode, type: TextType.secondary),
+              color:
+                  AppColors.getTextColor(isDarkMode, type: TextType.secondary),
             ),
           ),
         ),
@@ -3188,7 +3305,7 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
           child: Text(
             value.isNotEmpty ? value : 'Non renseigné',
             style: TextStyle(
-              color: value.isNotEmpty 
+              color: value.isNotEmpty
                   ? AppColors.getTextColor(isDarkMode)
                   : AppColors.getTextColor(isDarkMode, type: TextType.tertiary),
               fontWeight: FontWeight.w500,
@@ -3199,10 +3316,9 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
     );
   }
 
-
   Widget _buildPaiementsSection(BuildContext context) {
     final isDarkMode = _themeService.isDarkMode;
-    
+
     return Container(
       margin: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -3245,17 +3361,20 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
               ],
             ),
           ),
-          
+
           // Content
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20),
             child: Column(
               children: [
-                _buildPaiementItem('15 Janvier 2024', '50 000 FCFA', 'Cotisation 2024', AppColors.success, isDarkMode),
+                _buildPaiementItem('15 Janvier 2024', '50 000 FCFA',
+                    'Cotisation 2024', AppColors.success, isDarkMode),
                 const SizedBox(height: 12),
-                _buildPaiementItem('20 Décembre 2023', '50 000 FCFA', 'Cotisation 2023', AppColors.success, isDarkMode),
+                _buildPaiementItem('20 Décembre 2023', '50 000 FCFA',
+                    'Cotisation 2023', AppColors.success, isDarkMode),
                 const SizedBox(height: 12),
-                _buildPaiementItem('18 Novembre 2022', '45 000 FCFA', 'Cotisation 2022', AppColors.success, isDarkMode),
+                _buildPaiementItem('18 Novembre 2022', '45 000 FCFA',
+                    'Cotisation 2022', AppColors.success, isDarkMode),
                 const SizedBox(height: 20),
               ],
             ),
@@ -3265,11 +3384,13 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
     );
   }
 
-  Widget _buildPaiementItem(String date, String amount, String description, Color color, bool isDarkMode) {
+  Widget _buildPaiementItem(String date, String amount, String description,
+      Color color, bool isDarkMode) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: isDarkMode ? AppColors.white.withOpacity(0.05) : AppColors.grey50,
+        color:
+            isDarkMode ? AppColors.white.withOpacity(0.05) : AppColors.grey50,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: AppColors.getBorderColor(isDarkMode).withOpacity(0.5),
@@ -3305,7 +3426,8 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
                 Text(
                   date,
                   style: TextStyle(
-                    color: AppColors.getTextColor(isDarkMode, type: TextType.secondary),
+                    color: AppColors.getTextColor(isDarkMode,
+                        type: TextType.secondary),
                     fontSize: 12,
                   ),
                 ),
@@ -3346,7 +3468,7 @@ class _AdherentFormScreenState extends ConsumerState<AdherentFormScreen>
   final _dateAdhesionController = TextEditingController();
   DateTime? _dateAdhesion;
   bool _isLoading = false;
-  
+
   late AnimationController _animationController;
   late Animation<double> _fadeAnimation;
   late Animation<Offset> _slideAnimation;
@@ -3363,12 +3485,12 @@ class _AdherentFormScreenState extends ConsumerState<AdherentFormScreen>
   @override
   void initState() {
     super.initState();
-    
+
     _animationController = AnimationController(
       duration: const Duration(milliseconds: 800),
       vsync: this,
     );
-    
+
     _fadeAnimation = Tween<double>(
       begin: 0.0,
       end: 1.0,
@@ -3376,7 +3498,7 @@ class _AdherentFormScreenState extends ConsumerState<AdherentFormScreen>
       parent: _animationController,
       curve: Curves.easeInOut,
     ));
-    
+
     _slideAnimation = Tween<Offset>(
       begin: const Offset(0, 0.3),
       end: Offset.zero,
@@ -3384,22 +3506,24 @@ class _AdherentFormScreenState extends ConsumerState<AdherentFormScreen>
       parent: _animationController,
       curve: Curves.easeOutCubic,
     ));
-    
+
     _animationController.forward();
-    
+
     if (widget.adherent != null) {
       _nomController.text = widget.adherent!.nom;
       _prenomController.text = widget.adherent!.prenom;
       _telephoneController.text = widget.adherent!.telephone;
       _emailController.text = widget.adherent!.email;
       _adresseController.text = widget.adherent!.adresse;
-      _contributionController.text = widget.adherent!.montantAnnuelContribution.toString();
+      _contributionController.text =
+          widget.adherent!.montantAnnuelContribution.toString();
       _dateAdhesion = widget.adherent!.dateAdhesion;
     } else {
       _dateAdhesion = DateTime.now();
       _contributionController.text = '12000';
     }
-    _dateAdhesionController.text = DateFormat('dd/MM/yyyy').format(_dateAdhesion!);
+    _dateAdhesionController.text =
+        DateFormat('dd/MM/yyyy').format(_dateAdhesion!);
   }
 
   @override
@@ -3418,7 +3542,7 @@ class _AdherentFormScreenState extends ConsumerState<AdherentFormScreen>
   @override
   Widget build(BuildContext context) {
     final isDarkMode = _themeService.isDarkMode;
-    
+
     return Column(
       children: [
         Expanded(
@@ -3443,7 +3567,8 @@ class _AdherentFormScreenState extends ConsumerState<AdherentFormScreen>
               icon: Icons.person,
               required: true,
               keyboardType: TextInputType.name,
-              validator: (value) => value?.isEmpty == true ? 'Champ obligatoire' : null,
+              validator: (value) =>
+                  value?.isEmpty == true ? 'Champ obligatoire' : null,
             ),
             const SizedBox(height: 16),
             CustomTextInput(
@@ -3453,7 +3578,8 @@ class _AdherentFormScreenState extends ConsumerState<AdherentFormScreen>
               icon: Icons.person_outline,
               required: true,
               keyboardType: TextInputType.name,
-              validator: (value) => value?.isEmpty == true ? 'Champ obligatoire' : null,
+              validator: (value) =>
+                  value?.isEmpty == true ? 'Champ obligatoire' : null,
             ),
             const SizedBox(height: 16),
             CustomTextInput(
@@ -3479,7 +3605,8 @@ class _AdherentFormScreenState extends ConsumerState<AdherentFormScreen>
               keyboardType: TextInputType.emailAddress,
               validator: (value) {
                 if (value != null && value.isNotEmpty) {
-                  final emailRegex = RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$');
+                  final emailRegex =
+                      RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$');
                   if (!emailRegex.hasMatch(value)) return 'Email invalide';
                 }
                 return null;
@@ -3506,7 +3633,8 @@ class _AdherentFormScreenState extends ConsumerState<AdherentFormScreen>
                 if (value?.isEmpty == true) return 'Champ obligatoire';
                 final montant = int.tryParse(value!);
                 if (montant == null) return 'Montant invalide';
-                if (montant < 1000) return 'Le montant minimum est de 1000 FCFA';
+                if (montant < 1000)
+                  return 'Le montant minimum est de 1000 FCFA';
                 return null;
               },
             ),
@@ -3525,8 +3653,6 @@ class _AdherentFormScreenState extends ConsumerState<AdherentFormScreen>
       ),
     );
   }
-
-
 
   Widget _buildActions(bool isDarkMode) {
     return Container(
@@ -3571,7 +3697,7 @@ class _AdherentFormScreenState extends ConsumerState<AdherentFormScreen>
       setState(() {
         _isLoading = true;
       });
-      
+
       // Simuler un délai pour montrer l'animation de chargement
       Future.delayed(const Duration(milliseconds: 500), () {
         final adherent = Adherent(
@@ -3636,7 +3762,7 @@ class _AdherentFormScreenState extends ConsumerState<AdherentFormScreen>
       firstDate: DateTime(2000),
       lastDate: DateTime.now().add(Duration(days: 365)),
     );
-    if (picked != null && picked != _dateAdhesion) {
+    if (picked != null && picked != _dateAdhesion && mounted) {
       setState(() {
         _dateAdhesion = picked;
         _dateAdhesionController.text = DateFormat('dd/MM/yyyy').format(picked);

@@ -21,7 +21,19 @@ class PaiementNotifier extends StateNotifier<AsyncValue<List<Paiement>>> {
   Future<void> addPaiement(Paiement paiement) async {
     try {
       await FirebaseService.insertPaiement(paiement);
-      await loadPaiements();
+      final courants = state.value;
+      if (courants == null) {
+        await loadPaiements();
+        return;
+      }
+      // insertPaiement fait un set() sur l'id du paiement : s'il existe déjà
+      // (cas de markPaiementAsComplete), c'est un remplacement, pas un ajout.
+      final existeDeja = courants.any((p) => p.id == paiement.id);
+      final maj = existeDeja
+          ? [for (final p in courants) p.id == paiement.id ? paiement : p]
+          : [...courants, paiement];
+      maj.sort((a, b) => b.datePaiement.compareTo(a.datePaiement));
+      state = AsyncValue.data(maj);
     } catch (error, stackTrace) {
       state = AsyncValue.error(error, stackTrace);
     }

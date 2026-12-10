@@ -30,6 +30,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Future<void> _loadSettings() async {
     final prefs = await SharedPreferences.getInstance();
     await _themeService.loadTheme();
+    if (!mounted) return;
     setState(() {
       _notificationsEnabled = prefs.getBool('notifications_enabled') ?? true;
       _darkModeEnabled = _themeService.isDarkMode;
@@ -275,6 +276,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 value: _darkModeEnabled,
                 onChanged: (value) async {
                   await _themeService.setTheme(value);
+                  if (!mounted) return;
                   setState(() {
                     _darkModeEnabled = value;
                   });

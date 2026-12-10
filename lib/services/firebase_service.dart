@@ -408,22 +408,17 @@ class FirebaseService {
 
   static Future<List<Rapport>> getAllRapports() async {
     try {
-      print('DEBUG: Récupération des rapports depuis Firestore...');
       QuerySnapshot snapshot = await _firestore
           .collection(_collectionRapports)
           .orderBy('dateGeneration', descending: true)
           .get();
-      
-      print('DEBUG: ${snapshot.docs.length} documents récupérés depuis la collection rapports');
-      
+
       List<Rapport> rapports = snapshot.docs.map((doc) {
         return Rapport.fromFirebaseMap(doc.data() as Map<String, dynamic>, doc.id);
       }).toList();
-      
-      print('DEBUG: Conversion réussie de ${rapports.length} rapports');
+
       return rapports;
     } catch (e) {
-      print('DEBUG: Erreur dans getAllRapports: $e');
       throw Exception('Erreur lors de la récupération des rapports: $e');
     }
   }
