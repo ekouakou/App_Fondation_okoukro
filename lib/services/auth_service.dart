@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import '../firebase_options.dart';
 import '../models/app_user.dart';
 import '../utils/constants.dart';
+import 'audit_service.dart';
 
 class AuthService extends ChangeNotifier {
   final FirebaseAuth _auth = FirebaseAuth.instance;
@@ -47,6 +48,8 @@ class AuthService extends ChangeNotifier {
   bool get isSuperAdmin =>
       isAuthenticated && isAccountActive && userRole.isSuperAdmin;
   bool get isReadOnly => !canWrite;
+  bool get canViewAuditLog =>
+      isAuthenticated && isAccountActive && userRole.canViewAuditLog;
 
   AuthService() {
     _authSub = _auth.authStateChanges().listen(_onAuthStateChanged);
@@ -158,6 +161,7 @@ class AuthService extends ChangeNotifier {
         email: email.trim(),
         password: password,
       );
+      await AuditService.log('Connexion');
       return true;
     } on FirebaseAuthException catch (e) {
       _setError(_getErrorMessage(e.code));
@@ -239,6 +243,8 @@ class AuthService extends ChangeNotifier {
           'updatedAt': FieldValue.serverTimestamp(),
         });
         await secondaryAuth.signOut();
+        await AuditService.log('Création de compte utilisateur',
+            cible: '${email.trim()} (${role.label})');
       }
       return null;
     } on FirebaseAuthException catch (e) {
@@ -259,6 +265,8 @@ class AuthService extends ChangeNotifier {
       'role': role.firestoreValue,
       'updatedAt': FieldValue.serverTimestamp(),
     });
+    await AuditService.log('Changement de rôle utilisateur',
+        cible: '$uid → ${role.label}');
   }
 
   // Activer / désactiver un compte (Super Admin)
@@ -268,11 +276,19 @@ class AuthService extends ChangeNotifier {
       'actif': actif,
       'updatedAt': FieldValue.serverTimestamp(),
     });
+    await AuditService.log(
+        actif
+            ? 'Activation de compte utilisateur'
+            : 'Désactivation de compte utilisateur',
+        cible: uid);
   }
 
   // Déconnexion
   Future<void> signOut() async {
     try {
+      // Journaliser avant la déconnexion : après, il n'y a plus d'utilisateur
+      // courant pour signer l'entrée.
+      await AuditService.log('Déconnexion');
       await _auth.signOut();
     } catch (e) {
       _setError('Erreur lors de la déconnexion: ${e.toString()}');

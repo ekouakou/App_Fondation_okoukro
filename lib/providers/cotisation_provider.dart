@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/cotisation.dart';
 import '../services/firebase_service.dart';
+import '../services/audit_service.dart';
 
 class CotisationNotifier extends StateNotifier<AsyncValue<List<Cotisation>>> {
   CotisationNotifier() : super(const AsyncValue.loading()) {
@@ -21,6 +22,8 @@ class CotisationNotifier extends StateNotifier<AsyncValue<List<Cotisation>>> {
   Future<void> addCotisation(Cotisation cotisation) async {
     try {
       await FirebaseService.insertCotisation(cotisation);
+      await AuditService.log('Création d\'une cotisation',
+          cible: 'adhérent ${cotisation.adherentId} · ${cotisation.annee}');
       final courantes = state.value;
       if (courantes == null) {
         await loadCotisations();
@@ -37,6 +40,8 @@ class CotisationNotifier extends StateNotifier<AsyncValue<List<Cotisation>>> {
   Future<void> updateCotisation(Cotisation cotisation) async {
     try {
       await FirebaseService.updateCotisation(cotisation);
+      await AuditService.log('Modification d\'une cotisation',
+          cible: 'adhérent ${cotisation.adherentId} · ${cotisation.annee}');
       final courantes = state.value;
       if (courantes == null) {
         await loadCotisations();
@@ -52,7 +57,21 @@ class CotisationNotifier extends StateNotifier<AsyncValue<List<Cotisation>>> {
 
   Future<void> deleteCotisation(String cotisationId) async {
     try {
+      final courantesAvant = state.value ?? [];
+      Cotisation? cotisationCible;
+      for (final c in courantesAvant) {
+        if (c.id == cotisationId) {
+          cotisationCible = c;
+          break;
+        }
+      }
       await FirebaseService.deleteCotisation(cotisationId);
+      await AuditService.log(
+        'Annulation d\'une cotisation',
+        cible: cotisationCible != null
+            ? 'adhérent ${cotisationCible.adherentId} · ${cotisationCible.annee}'
+            : null,
+      );
       final courantes = state.value;
       if (courantes == null) {
         await loadCotisations();
@@ -170,6 +189,8 @@ class CotisationNotifier extends StateNotifier<AsyncValue<List<Cotisation>>> {
 
       // Insérer toutes les cotisations en batch
       await FirebaseService.insertMultipleCotisations(nouvellesCotisations);
+      await AuditService.log('Création globale de cotisations',
+          cible: '$annee · ${nouvellesCotisations.length} adhérent(s)');
 
       // Recharger les cotisations
       await loadCotisations();
@@ -197,6 +218,8 @@ class CotisationNotifier extends StateNotifier<AsyncValue<List<Cotisation>>> {
     await Future.wait(
       aAnnuler.map((c) => FirebaseService.deleteCotisation(c.id)),
     );
+    await AuditService.log('Annulation globale de cotisations',
+        cible: '$annee · ${aAnnuler.length} annulée(s), $ignorees ignorée(s)');
 
     final idsSupprimes = aAnnuler.map((c) => c.id).toSet();
     final apresSuppression = state.value;

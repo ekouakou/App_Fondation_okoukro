@@ -1,10 +1,12 @@
+import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import '../config/app_dimensions.dart';
 import '../config/app_colors.dart';
 import '../services/text_size_service.dart';
 
 /// Widget SliverAppBar réutilisable avec personnalisation des actions
-class CustomSliverAppBar extends StatelessWidget implements PreferredSizeWidget {
+class CustomSliverAppBar extends StatelessWidget
+    implements PreferredSizeWidget {
   final String title;
   final Widget? titleWidget;
   final bool isDark;
@@ -24,6 +26,19 @@ class CustomSliverAppBar extends StatelessWidget implements PreferredSizeWidget 
   final bool isSliver; // Permet de choisir entre SliverAppBar et AppBar normal
   final Color textColor;
   final Color? actionButtonBackgroundColor;
+
+  /// Active un fond dynamique (dégradé) sur l'AppBar, au lieu du fond uni
+  /// habituel. `false` par défaut : aucun changement pour les écrans
+  /// existants tant qu'ils ne l'activent pas explicitement.
+  final bool useDynamicBackground;
+
+  /// Dégradé utilisé quand [useDynamicBackground] vaut `true`. `null` (défaut)
+  /// retombe sur [AppColors.primaryGradient].
+  final Gradient? backgroundGradient;
+
+  /// Flou "verre dépoli" sous le dégradé (utile quand du contenu défile
+  /// sous l'AppBar). Ignoré si [useDynamicBackground] vaut `false`.
+  final bool blurBackground;
 
   const CustomSliverAppBar({
     super.key,
@@ -46,6 +61,9 @@ class CustomSliverAppBar extends StatelessWidget implements PreferredSizeWidget 
     this.isSliver = true, // Par défaut, se comporte comme un SliverAppBar
     this.textColor = Colors.black,
     this.actionButtonBackgroundColor,
+    this.useDynamicBackground = false,
+    this.backgroundGradient,
+    this.blurBackground = true,
   });
 
   @override
@@ -54,6 +72,21 @@ class CustomSliverAppBar extends StatelessWidget implements PreferredSizeWidget 
   @override
   Widget build(BuildContext context) {
     final textSizeService = TextSizeService();
+
+    // Fond dynamique : dégradé à la place du fond uni habituel. `null` tant
+    // que useDynamicBackground vaut false (comportement inchangé).
+    final resolvedGradient = useDynamicBackground
+        ? (backgroundGradient ?? AppColors.primaryGradient)
+        : null;
+    final hasCustomBackground =
+        backgroundColor != null || resolvedGradient != null;
+    // Si l'appelant n'a pas personnalisé textColor (toujours à sa valeur par
+    // défaut noire) et qu'un dégradé est actif, on bascule en blanc pour
+    // rester lisible sur un fond coloré.
+    final resolvedTextColor =
+        (resolvedGradient != null && textColor == Colors.black)
+            ? Colors.white
+            : textColor;
 
     final resolvedTitleWidget = titleWidget ??
         (title.isEmpty
@@ -64,19 +97,37 @@ class CustomSliverAppBar extends StatelessWidget implements PreferredSizeWidget 
                     TextStyle(
                       fontSize: textSizeService.getScaledFontSize(18),
                       fontWeight: FontWeight.w700,
-                      color: backgroundColor != null
-                          ? textColor
+                      color: hasCustomBackground
+                          ? resolvedTextColor
                           : AppColors.screenTextPrimaryThemed(context),
                       letterSpacing: -0.5,
                     ),
               ));
 
     final bool canPop = ModalRoute.of(context)?.canPop ?? false;
-    final resolvedLeading =
-        leading ?? (automaticallyImplyLeading && canPop ? _buildDefaultLeading(context) : null);
-    final resolvedBgColor =
-        backgroundColor ?? AppColors.screenSurfaceThemed(context);
+    final resolvedLeading = leading ??
+        (automaticallyImplyLeading && canPop
+            ? _buildDefaultLeading(
+                context, hasCustomBackground, resolvedTextColor)
+            : null);
+    final resolvedBgColor = resolvedGradient != null
+        ? Colors.transparent
+        : (backgroundColor ?? AppColors.screenSurfaceThemed(context));
     final resolvedSurfaceColor = surfaceTintColor ?? Colors.transparent;
+    final resolvedFlexibleSpace = flexibleSpace ??
+        (resolvedGradient == null
+            ? null
+            : (blurBackground
+                ? ClipRect(
+                    child: BackdropFilter(
+                      filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+                      child: Container(
+                          decoration:
+                              BoxDecoration(gradient: resolvedGradient)),
+                    ),
+                  )
+                : Container(
+                    decoration: BoxDecoration(gradient: resolvedGradient))));
 
     final List<Widget>? resolvedActions = actions != null && actions!.isNotEmpty
         ? [
@@ -95,7 +146,7 @@ class CustomSliverAppBar extends StatelessWidget implements PreferredSizeWidget 
         leading: resolvedLeading,
         title: resolvedTitleWidget,
         actions: resolvedActions,
-        flexibleSpace: flexibleSpace,
+        flexibleSpace: resolvedFlexibleSpace,
         centerTitle: false,
       );
     }
@@ -111,15 +162,16 @@ class CustomSliverAppBar extends StatelessWidget implements PreferredSizeWidget 
       leading: resolvedLeading,
       title: resolvedTitleWidget,
       actions: resolvedActions,
-      flexibleSpace: flexibleSpace,
+      flexibleSpace: resolvedFlexibleSpace,
     );
   }
 
   /// Bouton de retour par défaut
-  Widget _buildDefaultLeading(BuildContext context) {
+  Widget _buildDefaultLeading(
+      BuildContext context, bool hasCustomBackground, Color resolvedTextColor) {
     final themeIsDark = Theme.of(context).brightness == Brightness.dark;
     final useDarkStyle = isDark || themeIsDark;
-    final hasCustomBg = backgroundColor != null && backgroundColor != Colors.transparent;
+    final hasCustomBg = hasCustomBackground;
 
     return GestureDetector(
       onTap: onBackTap ?? () => _handleBackNavigation(context),
@@ -129,23 +181,27 @@ class CustomSliverAppBar extends StatelessWidget implements PreferredSizeWidget 
           color: actionButtonBackgroundColor != null
               ? actionButtonBackgroundColor!.withOpacity(0.25)
               : (hasCustomBg
-                  ? textColor.withOpacity(0.15)
+                  ? resolvedTextColor.withOpacity(0.15)
                   : (useDarkStyle
                       ? const Color(0xFF262626)
                       : AppColors.screenCardThemed(context))),
           borderRadius: BorderRadius.circular(
             AppDimensions.getButtonBorderRadius(context),
           ),
-          boxShadow: (useDarkStyle || hasCustomBg || actionButtonBackgroundColor != null)
+          boxShadow: (useDarkStyle ||
+                  hasCustomBg ||
+                  actionButtonBackgroundColor != null)
               ? null
               : AppDimensions.getSettingsCardShadow(context),
         ),
         child: Icon(
           Icons.arrow_back_ios_new,
           size: 16,
-          color: (hasCustomBg && textColor != Colors.black)
-              ? textColor
-              : (useDarkStyle ? Colors.white : AppColors.screenTextPrimaryThemed(context)),
+          color: hasCustomBg
+              ? resolvedTextColor
+              : (useDarkStyle
+                  ? Colors.white
+                  : AppColors.screenTextPrimaryThemed(context)),
         ),
       ),
     );
@@ -194,7 +250,9 @@ class AppBarIconButton extends StatelessWidget {
               ? backgroundColor!.withOpacity(0.15)
               : (hasCustomBg
                   ? (iconColor ?? Colors.black).withOpacity(0.15)
-                  : (useDarkStyle ? const Color(0xFF262626) : AppColors.screenCardThemed(context))),
+                  : (useDarkStyle
+                      ? const Color(0xFF262626)
+                      : AppColors.screenCardThemed(context))),
           borderRadius: BorderRadius.circular(
             AppDimensions.getButtonBorderRadius(context),
           ),
@@ -206,7 +264,9 @@ class AppBarIconButton extends StatelessWidget {
           icon,
           size: 18,
           color: iconColor ??
-              (useDarkStyle ? Colors.white : AppColors.screenTextPrimaryThemed(context)),
+              (useDarkStyle
+                  ? Colors.white
+                  : AppColors.screenTextPrimaryThemed(context)),
         ),
       ),
     );

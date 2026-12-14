@@ -13,9 +13,9 @@ class AppTheme {
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.light,
-      
+
       // Couleurs principales
-      colorScheme: const ColorScheme.light(
+      colorScheme: ColorScheme.light(
         primary: AppColors.primary,
         secondary: AppColors.secondary,
         surface: AppColors.surfaceLight,
@@ -26,7 +26,7 @@ class AppTheme {
         onSurface: AppColors.textPrimaryLight,
         onBackground: AppColors.textPrimaryLight,
         onError: AppColors.white,
-        
+
         // Variantes
         primaryContainer: AppColors.primarySurface,
         secondaryContainer: AppColors.primarySurface,
@@ -34,7 +34,7 @@ class AppTheme {
         onPrimaryContainer: AppColors.primary,
         onSecondaryContainer: AppColors.primary,
       ),
-      
+
       // AppBar Theme
       appBarTheme: const AppBarTheme(
         backgroundColor: AppColors.pureWhite,
@@ -58,7 +58,7 @@ class AppTheme {
           size: 24,
         ),
       ),
-      
+
       // Card Theme
       cardTheme: const CardThemeData(
         color: AppColors.whiteCard,
@@ -72,7 +72,7 @@ class AppTheme {
         ),
         shadowColor: AppColors.shadowLight,
       ),
-      
+
       // Elevated Button Theme
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
@@ -91,12 +91,12 @@ class AppTheme {
           ),
         ),
       ),
-      
+
       // Outlined Button Theme
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: AppColors.primary,
-          side: const BorderSide(color: AppColors.primary, width: 1.5),
+          side: BorderSide(color: AppColors.primary, width: 1.5),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
@@ -108,7 +108,7 @@ class AppTheme {
           ),
         ),
       ),
-      
+
       // Text Button Theme
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
@@ -124,7 +124,17 @@ class AppTheme {
           ),
         ),
       ),
-      
+
+      // Floating Action Button Theme — sans ceci, un FAB qui ne précise pas
+      // sa propre couleur retombe sur le défaut Material 3
+      // (colorScheme.primaryContainer, pâle) au lieu d'un rond plein de la
+      // couleur de marque : c'est pour ça que certains boutons "flottants"
+      // ne semblaient pas suivre le thème choisi.
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: AppColors.primary,
+        foregroundColor: AppColors.white,
+      ),
+
       // Input Decoration Theme
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
@@ -139,7 +149,7 @@ class AppTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: AppColors.primary, width: 2),
+          borderSide: BorderSide(color: AppColors.primary, width: 2),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
@@ -149,7 +159,8 @@ class AppTheme {
           borderRadius: BorderRadius.circular(12),
           borderSide: const BorderSide(color: AppColors.error, width: 2),
         ),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         labelStyle: const TextStyle(
           color: AppColors.textSecondaryLight,
           fontSize: 14,
@@ -162,7 +173,7 @@ class AppTheme {
         prefixIconColor: AppColors.textSecondaryLight,
         suffixIconColor: AppColors.textSecondaryLight,
       ),
-      
+
       // Switch Theme
       switchTheme: SwitchThemeData(
         thumbColor: MaterialStateProperty.resolveWith((states) {
@@ -179,7 +190,7 @@ class AppTheme {
         }),
         materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
       ),
-      
+
       // Checkbox Theme
       checkboxTheme: CheckboxThemeData(
         fillColor: MaterialStateProperty.resolveWith((states) {
@@ -193,7 +204,7 @@ class AppTheme {
           borderRadius: BorderRadius.circular(4),
         ),
       ),
-      
+
       // Radio Theme
       radioTheme: RadioThemeData(
         fillColor: MaterialStateProperty.resolveWith((states) {
@@ -203,7 +214,7 @@ class AppTheme {
           return AppColors.grey600;
         }),
       ),
-      
+
       // Chip Theme
       chipTheme: ChipThemeData(
         backgroundColor: AppColors.grey100,
@@ -214,7 +225,7 @@ class AppTheme {
           fontSize: 14,
           fontWeight: FontWeight.w500,
         ),
-        secondaryLabelStyle: const TextStyle(
+        secondaryLabelStyle: TextStyle(
           color: AppColors.primary,
           fontSize: 14,
           fontWeight: FontWeight.w500,
@@ -224,16 +235,16 @@ class AppTheme {
           borderRadius: BorderRadius.circular(20),
         ),
       ),
-      
+
       // Divider Theme
       dividerTheme: const DividerThemeData(
         color: AppColors.dividerLight,
         thickness: 1,
         space: 1,
       ),
-      
+
       // BottomNavigationBar Theme
-      bottomNavigationBarTheme: const BottomNavigationBarThemeData(
+      bottomNavigationBarTheme: BottomNavigationBarThemeData(
         backgroundColor: AppColors.surfaceLight,
         selectedItemColor: AppColors.primary,
         unselectedItemColor: AppColors.textTertiaryLight,
@@ -248,9 +259,9 @@ class AppTheme {
           fontWeight: FontWeight.w500,
         ),
       ),
-      
+
       // TabBar Theme
-      tabBarTheme: const TabBarThemeData(
+      tabBarTheme: TabBarThemeData(
         labelColor: AppColors.primary,
         unselectedLabelColor: AppColors.textTertiaryLight,
         indicatorColor: AppColors.primary,
@@ -269,7 +280,7 @@ class AppTheme {
           ),
         ),
       ),
-      
+
       // Dialog Theme
       dialogTheme: DialogThemeData(
         backgroundColor: AppColors.surfaceLight,
@@ -288,7 +299,7 @@ class AppTheme {
           height: 1.5,
         ),
       ),
-      
+
       // SnackBar Theme
       snackBarTheme: SnackBarThemeData(
         backgroundColor: AppColors.grey800,
@@ -303,14 +314,14 @@ class AppTheme {
         behavior: SnackBarBehavior.floating,
         elevation: 8,
       ),
-      
+
       // Progress Indicator Theme
-      progressIndicatorTheme: const ProgressIndicatorThemeData(
+      progressIndicatorTheme: ProgressIndicatorThemeData(
         color: AppColors.primary,
         linearTrackColor: AppColors.primarySurface,
         circularTrackColor: AppColors.primarySurface,
       ),
-      
+
       // Text Theme
       textTheme: const TextTheme(
         displayLarge: TextStyle(
@@ -404,13 +415,13 @@ class AppTheme {
           letterSpacing: 0.5,
         ),
       ),
-      
+
       // Icon Theme
       iconTheme: const IconThemeData(
         color: AppColors.textSecondaryLight,
         size: 24,
       ),
-      
+
       // List Tile Theme
       listTileTheme: const ListTileThemeData(
         iconColor: AppColors.textSecondaryLight,
@@ -425,9 +436,9 @@ class AppTheme {
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.dark,
-      
+
       // Couleurs principales
-      colorScheme: const ColorScheme.dark(
+      colorScheme: ColorScheme.dark(
         primary: AppColors.primary,
         secondary: AppColors.secondary,
         surface: AppColors.surfaceDark,
@@ -438,7 +449,7 @@ class AppTheme {
         onSurface: AppColors.textPrimaryDark,
         onBackground: AppColors.textPrimaryDark,
         onError: AppColors.white,
-        
+
         // Variantes
         primaryContainer: AppColors.primarySurface,
         secondaryContainer: AppColors.primarySurface,
@@ -446,7 +457,7 @@ class AppTheme {
         onPrimaryContainer: AppColors.primary,
         onSecondaryContainer: AppColors.primary,
       ),
-      
+
       // AppBar Theme
       appBarTheme: const AppBarTheme(
         backgroundColor: AppColors.pureBlack,
@@ -470,7 +481,7 @@ class AppTheme {
           size: 24,
         ),
       ),
-      
+
       // Card Theme
       cardTheme: const CardThemeData(
         color: AppColors.surfaceDark,
@@ -484,7 +495,7 @@ class AppTheme {
         ),
         shadowColor: AppColors.shadowDark,
       ),
-      
+
       // Elevated Button Theme
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
@@ -503,12 +514,12 @@ class AppTheme {
           ),
         ),
       ),
-      
+
       // Outlined Button Theme
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: AppColors.primary,
-          side: const BorderSide(color: AppColors.primary, width: 1.5),
+          side: BorderSide(color: AppColors.primary, width: 1.5),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
@@ -520,7 +531,7 @@ class AppTheme {
           ),
         ),
       ),
-      
+
       // Text Button Theme
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
@@ -536,7 +547,17 @@ class AppTheme {
           ),
         ),
       ),
-      
+
+      // Floating Action Button Theme — sans ceci, un FAB qui ne précise pas
+      // sa propre couleur retombe sur le défaut Material 3
+      // (colorScheme.primaryContainer, pâle) au lieu d'un rond plein de la
+      // couleur de marque : c'est pour ça que certains boutons "flottants"
+      // ne semblaient pas suivre le thème choisi.
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: AppColors.primary,
+        foregroundColor: AppColors.white,
+      ),
+
       // Input Decoration Theme
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
@@ -551,7 +572,7 @@ class AppTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: AppColors.primary, width: 2),
+          borderSide: BorderSide(color: AppColors.primary, width: 2),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
@@ -561,7 +582,8 @@ class AppTheme {
           borderRadius: BorderRadius.circular(12),
           borderSide: const BorderSide(color: AppColors.error, width: 2),
         ),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         labelStyle: const TextStyle(
           color: AppColors.textSecondaryDark,
           fontSize: 14,
@@ -574,7 +596,7 @@ class AppTheme {
         prefixIconColor: AppColors.textSecondaryDark,
         suffixIconColor: AppColors.textSecondaryDark,
       ),
-      
+
       // Switch Theme
       switchTheme: SwitchThemeData(
         thumbColor: MaterialStateProperty.resolveWith((states) {
@@ -591,7 +613,7 @@ class AppTheme {
         }),
         materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
       ),
-      
+
       // Checkbox Theme
       checkboxTheme: CheckboxThemeData(
         fillColor: MaterialStateProperty.resolveWith((states) {
@@ -605,7 +627,7 @@ class AppTheme {
           borderRadius: BorderRadius.circular(4),
         ),
       ),
-      
+
       // Radio Theme
       radioTheme: RadioThemeData(
         fillColor: MaterialStateProperty.resolveWith((states) {
@@ -615,7 +637,7 @@ class AppTheme {
           return AppColors.grey600;
         }),
       ),
-      
+
       // Chip Theme
       chipTheme: ChipThemeData(
         backgroundColor: const Color(0xFF2A2A2A),
@@ -626,7 +648,7 @@ class AppTheme {
           fontSize: 14,
           fontWeight: FontWeight.w500,
         ),
-        secondaryLabelStyle: const TextStyle(
+        secondaryLabelStyle: TextStyle(
           color: AppColors.primary,
           fontSize: 14,
           fontWeight: FontWeight.w500,
@@ -636,16 +658,16 @@ class AppTheme {
           borderRadius: BorderRadius.circular(20),
         ),
       ),
-      
+
       // Divider Theme
       dividerTheme: const DividerThemeData(
         color: AppColors.dividerDark,
         thickness: 1,
         space: 1,
       ),
-      
+
       // BottomNavigationBar Theme
-      bottomNavigationBarTheme: const BottomNavigationBarThemeData(
+      bottomNavigationBarTheme: BottomNavigationBarThemeData(
         backgroundColor: AppColors.surfaceDark,
         selectedItemColor: AppColors.primary,
         unselectedItemColor: AppColors.textTertiaryDark,
@@ -660,9 +682,9 @@ class AppTheme {
           fontWeight: FontWeight.w500,
         ),
       ),
-      
+
       // TabBar Theme
-      tabBarTheme: const TabBarThemeData(
+      tabBarTheme: TabBarThemeData(
         labelColor: AppColors.primary,
         unselectedLabelColor: AppColors.textTertiaryDark,
         indicatorColor: AppColors.primary,
@@ -681,7 +703,7 @@ class AppTheme {
           ),
         ),
       ),
-      
+
       // Dialog Theme
       dialogTheme: DialogThemeData(
         backgroundColor: AppColors.surfaceDark,
@@ -700,7 +722,7 @@ class AppTheme {
           height: 1.5,
         ),
       ),
-      
+
       // SnackBar Theme
       snackBarTheme: SnackBarThemeData(
         backgroundColor: AppColors.grey800,
@@ -715,14 +737,14 @@ class AppTheme {
         behavior: SnackBarBehavior.floating,
         elevation: 8,
       ),
-      
+
       // Progress Indicator Theme
-      progressIndicatorTheme: const ProgressIndicatorThemeData(
+      progressIndicatorTheme: ProgressIndicatorThemeData(
         color: AppColors.primary,
         linearTrackColor: AppColors.primarySurface,
         circularTrackColor: AppColors.primarySurface,
       ),
-      
+
       // Text Theme
       textTheme: const TextTheme(
         displayLarge: TextStyle(
@@ -816,13 +838,13 @@ class AppTheme {
           letterSpacing: 0.5,
         ),
       ),
-      
+
       // Icon Theme
       iconTheme: const IconThemeData(
         color: AppColors.textSecondaryDark,
         size: 24,
       ),
-      
+
       // List Tile Theme
       listTileTheme: const ListTileThemeData(
         iconColor: AppColors.textSecondaryDark,

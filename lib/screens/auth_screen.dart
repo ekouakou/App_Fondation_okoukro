@@ -12,13 +12,13 @@ class AuthScreen extends StatefulWidget {
   _AuthScreenState createState() => _AuthScreenState();
 }
 
-class _AuthScreenState extends State<AuthScreen> 
+class _AuthScreenState extends State<AuthScreen>
     with SingleTickerProviderStateMixin {
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
-  
+
   bool _isLogin = true;
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
@@ -33,7 +33,7 @@ class _AuthScreenState extends State<AuthScreen>
       duration: const Duration(milliseconds: 1200),
       vsync: this,
     );
-    
+
     _fadeAnimation = Tween<double>(
       begin: 0.0,
       end: 1.0,
@@ -41,7 +41,7 @@ class _AuthScreenState extends State<AuthScreen>
       parent: _animationController,
       curve: Curves.easeInOut,
     ));
-    
+
     _slideAnimation = Tween<Offset>(
       begin: const Offset(0, 0.3),
       end: Offset.zero,
@@ -49,7 +49,7 @@ class _AuthScreenState extends State<AuthScreen>
       parent: _animationController,
       curve: Curves.easeOutCubic,
     ));
-    
+
     _animationController.forward();
   }
 
@@ -68,7 +68,7 @@ class _AuthScreenState extends State<AuthScreen>
     final keyboardHeight = MediaQuery.of(context).viewInsets.bottom;
     final isSmallScreen = screenHeight < 700;
     final isTablet = screenHeight > 900;
-    
+
     return Scaffold(
       backgroundColor: Theme.of(context).colorScheme.background,
       body: Container(
@@ -94,7 +94,8 @@ class _AuthScreenState extends State<AuthScreen>
             child: ConstrainedBox(
               constraints: BoxConstraints(
                 maxWidth: isTablet ? 500 : double.infinity,
-                maxHeight: screenHeight - (keyboardHeight > 0 ? keyboardHeight + 20 : 0),
+                maxHeight: screenHeight -
+                    (keyboardHeight > 0 ? keyboardHeight + 20 : 0),
               ),
               child: SingleChildScrollView(
                 padding: EdgeInsets.symmetric(
@@ -106,26 +107,31 @@ class _AuthScreenState extends State<AuthScreen>
                   child: SlideTransition(
                     position: _slideAnimation,
                     child: Card(
-                      elevation: Theme.of(context).brightness == Brightness.light ? 12 : 8,
-                      shadowColor: Theme.of(context).brightness == Brightness.light
-                          ? AppColors.shadowMedium
-                          : AppColors.shadowDark,
+                      elevation:
+                          Theme.of(context).brightness == Brightness.light
+                              ? 12
+                              : 8,
+                      shadowColor:
+                          Theme.of(context).brightness == Brightness.light
+                              ? AppColors.shadowMedium
+                              : AppColors.shadowDark,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(24),
                       ),
                       child: Container(
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(24),
-                          gradient: Theme.of(context).brightness == Brightness.light
-                              ? LinearGradient(
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                  colors: [
-                                    AppColors.white,
-                                    AppColors.whiteSurface,
-                                  ],
-                                )
-                              : null,
+                          gradient:
+                              Theme.of(context).brightness == Brightness.light
+                                  ? LinearGradient(
+                                      begin: Alignment.topLeft,
+                                      end: Alignment.bottomRight,
+                                      colors: [
+                                        AppColors.white,
+                                        AppColors.whiteSurface,
+                                      ],
+                                    )
+                                  : null,
                         ),
                         child: Padding(
                           padding: EdgeInsets.symmetric(
@@ -193,19 +199,19 @@ class _AuthScreenState extends State<AuthScreen>
         Text(
           'Okoukro Fondation',
           style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-            fontWeight: FontWeight.w800,
-            color: Theme.of(context).colorScheme.primary,
-            letterSpacing: -0.5,
-          ),
+                fontWeight: FontWeight.w800,
+                color: Theme.of(context).colorScheme.primary,
+                letterSpacing: -0.5,
+              ),
           textAlign: TextAlign.center,
         ),
         const SizedBox(height: 6),
         Text(
           _isLogin ? 'Connexion' : 'Créer un compte',
           style: Theme.of(context).textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.w600,
-            color: Theme.of(context).colorScheme.onSurface.withOpacity(0.8),
-          ),
+                fontWeight: FontWeight.w600,
+                color: Theme.of(context).colorScheme.onSurface.withOpacity(0.8),
+              ),
           textAlign: TextAlign.center,
         ),
       ],
@@ -247,7 +253,7 @@ class _AuthScreenState extends State<AuthScreen>
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
-          borderSide: const BorderSide(
+          borderSide: BorderSide(
             color: AppColors.primary,
             width: 2,
           ),
@@ -282,7 +288,8 @@ class _AuthScreenState extends State<AuthScreen>
         if (value == null || value.trim().isEmpty) {
           return 'Veuillez entrer votre adresse email';
         }
-        if (!RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$').hasMatch(value.trim())) {
+        if (!RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$')
+            .hasMatch(value.trim())) {
           return 'Veuillez entrer une adresse email valide';
         }
         return null;
@@ -308,7 +315,9 @@ class _AuthScreenState extends State<AuthScreen>
         ),
         suffixIcon: IconButton(
           icon: Icon(
-            _obscurePassword ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+            _obscurePassword
+                ? Icons.visibility_outlined
+                : Icons.visibility_off_outlined,
             color: Theme.of(context).colorScheme.onSurface.withOpacity(0.6),
           ),
           onPressed: () {
@@ -336,7 +345,7 @@ class _AuthScreenState extends State<AuthScreen>
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
-          borderSide: const BorderSide(
+          borderSide: BorderSide(
             color: AppColors.primary,
             width: 2,
           ),
@@ -397,7 +406,9 @@ class _AuthScreenState extends State<AuthScreen>
         ),
         suffixIcon: IconButton(
           icon: Icon(
-            _obscureConfirmPassword ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+            _obscureConfirmPassword
+                ? Icons.visibility_outlined
+                : Icons.visibility_off_outlined,
             color: Theme.of(context).colorScheme.onSurface.withOpacity(0.6),
           ),
           onPressed: () {
@@ -425,7 +436,7 @@ class _AuthScreenState extends State<AuthScreen>
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
-          borderSide: const BorderSide(
+          borderSide: BorderSide(
             color: AppColors.primary,
             width: 2,
           ),
@@ -559,7 +570,8 @@ class _AuthScreenState extends State<AuthScreen>
                         height: 24,
                         child: CircularProgressIndicator(
                           strokeWidth: 2.5,
-                          valueColor: AlwaysStoppedAnimation<Color>(AppColors.white),
+                          valueColor:
+                              AlwaysStoppedAnimation<Color>(AppColors.white),
                         ),
                       )
                     : Text(
@@ -680,7 +692,7 @@ class _AuthScreenState extends State<AuthScreen>
       _confirmPasswordController.clear();
     });
     context.read<AuthService>().clearError();
-    
+
     // Relancer l'animation
     _animationController.reset();
     _animationController.forward();
@@ -721,7 +733,8 @@ class _AuthScreenState extends State<AuthScreen>
     }
 
     final authService = context.read<AuthService>();
-    final success = await authService.resetPassword(_emailController.text.trim());
+    final success =
+        await authService.resetPassword(_emailController.text.trim());
 
     if (success && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(

@@ -5,6 +5,7 @@ import '../models/app_user.dart';
 import '../services/auth_service.dart';
 import '../utils/constants.dart';
 import '../widgets/custom_sliver_app_bar.dart';
+import '../widgets/rounded_content_scaffold.dart';
 
 class UsersManagementScreen extends StatefulWidget {
   const UsersManagementScreen({super.key});
@@ -20,21 +21,23 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
     final currentUid = authService.user?.uid;
 
     if (!authService.isSuperAdmin) {
-      return const Scaffold(
-        appBar: CustomSliverAppBar(
+      return RoundedContentScaffold(
+        appBar: const CustomSliverAppBar(
           title: 'Gestion des utilisateurs',
           isSliver: false,
+          useDynamicBackground: true,
         ),
-        body: Center(
+        body: const Center(
           child: Text('Accès réservé au Super Admin.'),
         ),
       );
     }
 
-    return Scaffold(
+    return RoundedContentScaffold(
       appBar: const CustomSliverAppBar(
         title: 'Gestion des utilisateurs',
         isSliver: false,
+        useDynamicBackground: true,
       ),
       body: StreamBuilder<List<AppUser>>(
         stream: authService.streamUsers(),
@@ -100,6 +103,8 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
 
           final countSuperAdmin =
               users.where((u) => u.role == UserRole.superAdmin).length;
+          final countAdministrateur =
+              users.where((u) => u.role == UserRole.administrateur).length;
           final countSaisie =
               users.where((u) => u.role == UserRole.saisie).length;
           final countMembre =
@@ -115,6 +120,12 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
                       'Super Admin',
                       countSuperAdmin,
                       Colors.deepPurple,
+                    ),
+                    const SizedBox(width: 8),
+                    _buildRoleSummaryChip(
+                      'Administrateur',
+                      countAdministrateur,
+                      Colors.indigo,
                     ),
                     const SizedBox(width: 8),
                     _buildRoleSummaryChip(
@@ -256,7 +267,8 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
                                         tooltip: 'Changer le rôle',
                                         onSelected: (newRole) =>
                                             _updateRole(user, newRole),
-                                        itemBuilder: (context) => UserRole.values
+                                        itemBuilder: (context) => UserRole
+                                            .values
                                             .map(
                                               (r) => PopupMenuItem<UserRole>(
                                                 value: r,
@@ -287,7 +299,7 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
                                             borderRadius:
                                                 BorderRadius.circular(8),
                                           ),
-                                          child: const Row(
+                                          child: Row(
                                             mainAxisSize: MainAxisSize.min,
                                             children: [
                                               Icon(
@@ -295,7 +307,7 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
                                                 size: 16,
                                                 color: AppColors.primary,
                                               ),
-                                              SizedBox(width: 4),
+                                              const SizedBox(width: 4),
                                               Text(
                                                 'Rôle',
                                                 style: TextStyle(
@@ -322,8 +334,7 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
                                               : Colors.green,
                                           size: 20,
                                         ),
-                                        onPressed: () =>
-                                            _toggleActive(user),
+                                        onPressed: () => _toggleActive(user),
                                       ),
                                     ],
                                   ),
@@ -341,6 +352,7 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
         },
       ),
       floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'users_management_fab',
         onPressed: _showCreateUserDialog,
         icon: const Icon(Icons.person_add),
         label: const Text('Créer un compte'),
@@ -385,6 +397,8 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
     switch (role) {
       case UserRole.superAdmin:
         return Colors.deepPurple;
+      case UserRole.administrateur:
+        return Colors.indigo;
       case UserRole.saisie:
         return AppColors.primary;
       case UserRole.membre:
@@ -396,6 +410,8 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
     switch (role) {
       case UserRole.superAdmin:
         return Icons.admin_panel_settings;
+      case UserRole.administrateur:
+        return Icons.shield_outlined;
       case UserRole.saisie:
         return Icons.edit_note;
       case UserRole.membre:

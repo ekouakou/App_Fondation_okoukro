@@ -233,10 +233,10 @@ class _DropdownOverlayContentState extends State<_DropdownOverlayContent> {
       _filteredItems = query.isEmpty
           ? widget.items
           : widget.items
-                .where(
-                  (item) => item.toLowerCase().contains(query.toLowerCase()),
-                )
-                .toList();
+              .where(
+                (item) => item.toLowerCase().contains(query.toLowerCase()),
+              )
+              .toList();
     });
   }
 
@@ -249,9 +249,8 @@ class _DropdownOverlayContentState extends State<_DropdownOverlayContent> {
           elevation: 8.0,
           borderRadius: BorderRadius.circular(12),
           color: AppColors.getSurfaceColor(widget.isDarkMode),
-          shadowColor: widget.isDarkMode
-              ? Colors.black54
-              : AppColors.shadowLight,
+          shadowColor:
+              widget.isDarkMode ? Colors.black54 : AppColors.shadowLight,
           child: Container(
             constraints: const BoxConstraints(maxHeight: 300),
             decoration: BoxDecoration(
@@ -391,7 +390,7 @@ class _DropdownOverlayContentState extends State<_DropdownOverlayContent> {
                                       ),
                                     ),
                                     if (isSelected)
-                                      const Icon(
+                                      Icon(
                                         Icons.check,
                                         color: AppColors.primary,
                                         size: 16,

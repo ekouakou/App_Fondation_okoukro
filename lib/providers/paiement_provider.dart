@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/paiement.dart';
 import '../services/firebase_service.dart';
+import '../services/audit_service.dart';
 
 class PaiementNotifier extends StateNotifier<AsyncValue<List<Paiement>>> {
   PaiementNotifier() : super(const AsyncValue.loading()) {
@@ -21,6 +22,11 @@ class PaiementNotifier extends StateNotifier<AsyncValue<List<Paiement>>> {
   Future<void> addPaiement(Paiement paiement) async {
     try {
       await FirebaseService.insertPaiement(paiement);
+      await AuditService.log(
+        'Enregistrement d\'un paiement',
+        cible:
+            'adhérent ${paiement.adherentId} · ${paiement.montantFormate} · ${paiement.annee}',
+      );
       final courants = state.value;
       if (courants == null) {
         await loadPaiements();
@@ -70,7 +76,8 @@ class PaiementNotifier extends StateNotifier<AsyncValue<List<Paiement>>> {
   Map<int, int> getTotalPaiementsParAnnee() {
     final Map<int, int> totaux = {};
     for (var paiement in state.value ?? []) {
-      totaux[paiement.annee] = (totaux[paiement.annee] ?? 0) + paiement.montantVerse as int;
+      totaux[paiement.annee] =
+          (totaux[paiement.annee] ?? 0) + paiement.montantVerse as int;
     }
     return totaux;
   }
@@ -78,13 +85,15 @@ class PaiementNotifier extends StateNotifier<AsyncValue<List<Paiement>>> {
   int getTotalPaiementsAnnee(int annee) {
     final paiementsAnnee = getPaiementsByAnneeSync(annee);
     if (paiementsAnnee.isEmpty) return 0;
-    return paiementsAnnee.fold(0, (sum, paiement) => sum + (paiement.montantVerse as int));
+    return paiementsAnnee.fold(
+        0, (sum, paiement) => sum + (paiement.montantVerse as int));
   }
 
   int getTotalPaiementsAdherentAnnee(String adherentId, int annee) {
     final paiementsAnnee = state.value
-        ?.where((p) => p.adherentId == adherentId && p.annee == annee)
-        .toList() ?? [];
+            ?.where((p) => p.adherentId == adherentId && p.annee == annee)
+            .toList() ??
+        [];
     if (paiementsAnnee.isEmpty) return 0;
     return paiementsAnnee.fold(0, (sum, p) => sum + (p.montantVerse as int));
   }
@@ -94,20 +103,26 @@ class PaiementNotifier extends StateNotifier<AsyncValue<List<Paiement>>> {
     for (var statut in StatutPaiement.values) {
       stats[statut] = 0;
     }
-    
+
     for (var paiement in getPaiementsByAnneeSync(annee)) {
       stats[paiement.statut] = (stats[paiement.statut] ?? 0) + 1;
     }
-    
+
     return stats;
   }
 
   List<Paiement> getPaiementsEnRetard() {
-    return state.value?.where((p) => p.statut == StatutPaiement.retard).toList() ?? [];
+    return state.value
+            ?.where((p) => p.statut == StatutPaiement.retard)
+            .toList() ??
+        [];
   }
 
   List<Paiement> getPaiementsEnAttente() {
-    return state.value?.where((p) => p.statut == StatutPaiement.enAttente).toList() ?? [];
+    return state.value
+            ?.where((p) => p.statut == StatutPaiement.enAttente)
+            .toList() ??
+        [];
   }
 
   Future<void> clearAllPaiements() async {
@@ -124,12 +139,12 @@ class PaiementNotifier extends StateNotifier<AsyncValue<List<Paiement>>> {
     try {
       final paiements = state.value ?? [];
       final paiement = paiements.firstWhere((p) => p.id == paiementId);
-      
+
       final paiementMaj = paiement.copyWith(
         statut: StatutPaiement.complete,
         datePaiement: DateTime.now(),
       );
-      
+
       // Note: En pratique, il faudrait une méthode updatePaiement dans DatabaseService
       await addPaiement(paiementMaj);
     } catch (error, stackTrace) {
@@ -138,7 +153,8 @@ class PaiementNotifier extends StateNotifier<AsyncValue<List<Paiement>>> {
   }
 }
 
-final paiementProvider = StateNotifierProvider<PaiementNotifier, AsyncValue<List<Paiement>>>((ref) {
+final paiementProvider =
+    StateNotifierProvider<PaiementNotifier, AsyncValue<List<Paiement>>>((ref) {
   return PaiementNotifier();
 });
 
@@ -154,7 +170,8 @@ final paiementsAnneeProvider = Provider.family<int, int>((ref, annee) {
 
 final paiementsEnRetardProvider = Provider<List<Paiement>>((ref) {
   return ref.watch(paiementProvider).maybeWhen(
-    data: (paiements) => paiements.where((p) => p.statut == StatutPaiement.retard).toList(),
-    orElse: () => [],
-  );
+        data: (paiements) =>
+            paiements.where((p) => p.statut == StatutPaiement.retard).toList(),
+        orElse: () => [],
+      );
 });

@@ -3,6 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 enum UserRole {
   membre,
   saisie,
+  administrateur,
   superAdmin,
 }
 
@@ -13,6 +14,8 @@ extension UserRoleX on UserRole {
         return 'membre';
       case UserRole.saisie:
         return 'saisie';
+      case UserRole.administrateur:
+        return 'administrateur';
       case UserRole.superAdmin:
         return 'super_admin';
     }
@@ -24,6 +27,8 @@ extension UserRoleX on UserRole {
         return 'Membre (Consultation)';
       case UserRole.saisie:
         return 'Opérateur de saisie';
+      case UserRole.administrateur:
+        return 'Administrateur';
       case UserRole.superAdmin:
         return 'Super Admin';
     }
@@ -35,6 +40,8 @@ extension UserRoleX on UserRole {
         return 'Consultation';
       case UserRole.saisie:
         return 'Saisie';
+      case UserRole.administrateur:
+        return 'Administrateur';
       case UserRole.superAdmin:
         return 'Super Admin';
     }
@@ -46,19 +53,28 @@ extension UserRoleX on UserRole {
         return 'Consultation uniquement : aucune création, modification, paiement ou suppression.';
       case UserRole.saisie:
         return 'Peut ajouter, modifier et enregistrer des paiements (sans suppression ni gestion des comptes).';
+      case UserRole.administrateur:
+        return 'Mêmes droits que l\'opérateur de saisie, avec en plus la consultation de la piste d\'audit.';
       case UserRole.superAdmin:
         return 'Accès complet : saisie, suppression, gestion des données et gestion des utilisateurs.';
     }
   }
 
-  bool get canWrite => this == UserRole.saisie || this == UserRole.superAdmin;
+  bool get canWrite =>
+      this == UserRole.saisie ||
+      this == UserRole.administrateur ||
+      this == UserRole.superAdmin;
   bool get isSuperAdmin => this == UserRole.superAdmin;
   bool get isReadOnly => this == UserRole.membre;
+  bool get canViewAuditLog =>
+      this == UserRole.administrateur || this == UserRole.superAdmin;
 
   static UserRole fromString(String? value) {
     switch (value) {
       case 'super_admin':
         return UserRole.superAdmin;
+      case 'administrateur':
+        return UserRole.administrateur;
       case 'saisie':
         return UserRole.saisie;
       case 'membre':

@@ -36,12 +36,22 @@ service cloud.firestore {
       );
     }
 
-    // Saisie : ajout et modification (sans suppression ni gestion des comptes)
+    // Saisie / Administrateur : ajout et modification (sans suppression ni
+    // gestion des comptes, réservées au Super Admin)
     function canWriteData() {
       return isSuperAdmin() || (
         userDocExists() &&
         userData().actif == true &&
-        userData().role in ['saisie', 'super_admin']
+        userData().role in ['saisie', 'administrateur', 'super_admin']
+      );
+    }
+
+    // Piste d'audit : consultation réservée à l'Administrateur et au Super Admin
+    function canViewAuditLog() {
+      return isSuperAdmin() || (
+        userDocExists() &&
+        userData().actif == true &&
+        userData().role == 'administrateur'
       );
     }
 
@@ -103,6 +113,15 @@ service cloud.firestore {
       allow read: if isActiveUser();
       allow create, update: if canWriteData();
       allow delete: if isSuperAdmin();
+    }
+
+    // Piste d'audit : chaque utilisateur actif écrit ses propres actions ;
+    // seuls l'Administrateur et le Super Admin peuvent la consulter.
+    // Immuable : aucune modification ni suppression, même par le Super Admin.
+    match /audit_logs/{logId} {
+      allow read: if canViewAuditLog();
+      allow create: if isActiveUser() && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if false;
     }
 
     // Règle par défaut - refuser tout autre accès

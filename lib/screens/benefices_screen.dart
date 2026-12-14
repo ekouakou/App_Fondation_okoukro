@@ -14,6 +14,8 @@ import '../widgets/loading_widget.dart';
 import '../widgets/empty_state_widget.dart';
 import '../widgets/custom_sliver_app_bar.dart';
 import '../widgets/components/year_selector_pill.dart';
+import '../widgets/rounded_content_scaffold.dart';
+import '../config/app_colors.dart';
 
 class BeneficesScreen extends ConsumerStatefulWidget {
   @override
@@ -30,7 +32,7 @@ class _BeneficesScreenState extends ConsumerState<BeneficesScreen> {
     final cotisationsAsync = ref.watch(cotisationProvider);
     final canWrite = provider.Provider.of<AuthService>(context).canWrite;
 
-    return Scaffold(
+    return RoundedContentScaffold(
       body: Column(
         children: [
           _buildHeader(),
@@ -46,7 +48,8 @@ class _BeneficesScreenState extends ConsumerState<BeneficesScreen> {
                     Text('Erreur: $error'),
                     SizedBox(height: 16),
                     ElevatedButton(
-                      onPressed: () => ref.read(beneficeProvider.notifier).loadBenefices(),
+                      onPressed: () =>
+                          ref.read(beneficeProvider.notifier).loadBenefices(),
                       child: Text('Réessayer'),
                     ),
                   ],
@@ -57,8 +60,10 @@ class _BeneficesScreenState extends ConsumerState<BeneficesScreen> {
                 error: (error, stack) => Center(child: Text('Erreur: $error')),
                 data: (adherents) => cotisationsAsync.when(
                   loading: () => LoadingWidget(),
-                  error: (error, stack) => Center(child: Text('Erreur: $error')),
-                  data: (cotisations) => _buildBeneficesList(benefices, adherents, cotisations),
+                  error: (error, stack) =>
+                      Center(child: Text('Erreur: $error')),
+                  data: (cotisations) =>
+                      _buildBeneficesList(benefices, adherents, cotisations),
                 ),
               ),
             ),
@@ -67,9 +72,11 @@ class _BeneficesScreenState extends ConsumerState<BeneficesScreen> {
       ),
       floatingActionButton: canWrite
           ? FloatingActionButton(
+              heroTag: 'benefices_fab',
               onPressed: _showAddBeneficeDialog,
               elevation: 0,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16)),
               child: Icon(Icons.add),
             )
           : null,
@@ -98,8 +105,10 @@ class _BeneficesScreenState extends ConsumerState<BeneficesScreen> {
     );
   }
 
-  Widget _buildBeneficesList(List<Benefice> benefices, List<Adherent> adherents, List<Cotisation> cotisations) {
-    final beneficesAnnee = benefices.where((b) => b.annee == anneeSelectionnee).toList();
+  Widget _buildBeneficesList(List<Benefice> benefices, List<Adherent> adherents,
+      List<Cotisation> cotisations) {
+    final beneficesAnnee =
+        benefices.where((b) => b.annee == anneeSelectionnee).toList();
     final canWrite = provider.Provider.of<AuthService>(context).canWrite;
 
     if (beneficesAnnee.isEmpty) {
@@ -111,9 +120,11 @@ class _BeneficesScreenState extends ConsumerState<BeneficesScreen> {
             : 'Aucun bénéfice enregistré pour l\'année $anneeSelectionnee',
         action: canWrite
             ? FloatingActionButton(
+                heroTag: 'benefices_empty_fab',
                 onPressed: _showAddBeneficeDialog,
                 elevation: 0,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16)),
                 child: Icon(Icons.add),
               )
             : null,
@@ -132,12 +143,15 @@ class _BeneficesScreenState extends ConsumerState<BeneficesScreen> {
     );
   }
 
-  Widget _buildBeneficeCard(Benefice benefice, List<Adherent> adherents, List<Cotisation> cotisations) {
+  Widget _buildBeneficeCard(Benefice benefice, List<Adherent> adherents,
+      List<Cotisation> cotisations) {
     return Card(
       margin: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: ListTile(
         leading: CircleAvatar(
-          backgroundColor: benefice.estDistribue ? Colors.green.withOpacity(0.1) : Colors.orange.withOpacity(0.1),
+          backgroundColor: benefice.estDistribue
+              ? Colors.green.withOpacity(0.1)
+              : Colors.orange.withOpacity(0.1),
           child: Icon(
             benefice.estDistribue ? Icons.check_circle : Icons.hourglass_empty,
             color: benefice.estDistribue ? Colors.green : Colors.orange,
@@ -198,7 +212,8 @@ class _BeneficesScreenState extends ConsumerState<BeneficesScreen> {
               ],
             ),
             PopupMenuButton<String>(
-              onSelected: (value) => _handleMenuAction(value, benefice, adherents, cotisations),
+              onSelected: (value) =>
+                  _handleMenuAction(value, benefice, adherents, cotisations),
               itemBuilder: (context) {
                 final authService =
                     provider.Provider.of<AuthService>(context, listen: false);
@@ -244,7 +259,8 @@ class _BeneficesScreenState extends ConsumerState<BeneficesScreen> {
                         children: [
                           Icon(Icons.delete, color: Colors.red),
                           SizedBox(width: 8),
-                          Text('Supprimer', style: TextStyle(color: Colors.red)),
+                          Text('Supprimer',
+                              style: TextStyle(color: Colors.red)),
                         ],
                       ),
                     ),
@@ -258,7 +274,8 @@ class _BeneficesScreenState extends ConsumerState<BeneficesScreen> {
     );
   }
 
-  void _handleMenuAction(String action, Benefice benefice, List<Adherent> adherents, List<Cotisation> cotisations) {
+  void _handleMenuAction(String action, Benefice benefice,
+      List<Adherent> adherents, List<Cotisation> cotisations) {
     switch (action) {
       case 'view':
         _viewBeneficeDetails(benefice, adherents, cotisations);
@@ -275,7 +292,8 @@ class _BeneficesScreenState extends ConsumerState<BeneficesScreen> {
     }
   }
 
-  void _viewBeneficeDetails(Benefice benefice, List<Adherent> adherents, List<Cotisation> cotisations) {
+  void _viewBeneficeDetails(Benefice benefice, List<Adherent> adherents,
+      List<Cotisation> cotisations) {
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -306,7 +324,8 @@ class _BeneficesScreenState extends ConsumerState<BeneficesScreen> {
     });
   }
 
-  void _showDistributionDialog(Benefice benefice, List<Adherent> adherents, List<Cotisation> cotisations) {
+  void _showDistributionDialog(Benefice benefice, List<Adherent> adherents,
+      List<Cotisation> cotisations) {
     showDialog(
       context: context,
       builder: (context) => DistributionDialog(
@@ -378,10 +397,11 @@ class BeneficeDetailsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final partsAsync = ref.watch(partsBeneficeProvider(benefice.id));
 
-    return Scaffold(
+    return RoundedContentScaffold(
       appBar: CustomSliverAppBar(
         title: 'Détails du bénéfice',
         isSliver: false,
+        useDynamicBackground: true,
       ),
       body: SingleChildScrollView(
         padding: EdgeInsets.all(16),
@@ -392,7 +412,8 @@ class BeneficeDetailsScreen extends ConsumerWidget {
             SizedBox(height: 24),
             _buildInformationsSection(context),
             SizedBox(height: 24),
-            _buildDistributionSection(context, partsAsync as AsyncValue<List<PartBenefice>>),
+            _buildDistributionSection(
+                context, partsAsync as AsyncValue<List<PartBenefice>>),
           ],
         ),
       ),
@@ -430,9 +451,9 @@ class BeneficeDetailsScreen extends ConsumerWidget {
             Text(
               benefice.montantFormate,
               style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                color: Colors.green,
-                fontWeight: FontWeight.bold,
-              ),
+                    color: Colors.green,
+                    fontWeight: FontWeight.bold,
+                  ),
             ),
           ],
         ),
@@ -491,7 +512,8 @@ class BeneficeDetailsScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildDistributionSection(BuildContext context, AsyncValue<List<PartBenefice>> partsAsync) {
+  Widget _buildDistributionSection(
+      BuildContext context, AsyncValue<List<PartBenefice>> partsAsync) {
     if (!benefice.estDistribue) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -530,7 +552,8 @@ class BeneficeDetailsScreen extends ConsumerWidget {
 
     // Optimisation O(1)
     final adherentMap = {for (var a in adherents) a.id: a};
-    final defaultAdherent = Adherent(nom: 'Adhérent inconnu', prenom: '', telephone: '');
+    final defaultAdherent =
+        Adherent(nom: 'Adhérent inconnu', prenom: '', telephone: '');
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -566,12 +589,17 @@ class BeneficeDetailsScreen extends ConsumerWidget {
                   itemCount: parts.length,
                   itemBuilder: (context, index) {
                     final part = parts[index];
-                    final adherent = adherentMap[part.adherentId] ?? defaultAdherent;
+                    final adherent =
+                        adherentMap[part.adherentId] ?? defaultAdherent;
                     return ListTile(
                       leading: CircleAvatar(
-                        child: Text(adherent.nomComplet.isNotEmpty ? adherent.nomComplet[0].toUpperCase() : '?'),
+                        child: Text(adherent.nomComplet.isNotEmpty
+                            ? adherent.nomComplet[0].toUpperCase()
+                            : '?'),
                       ),
-                      title: Text(adherent.nomComplet.isNotEmpty ? adherent.nomComplet : 'Adhérent inconnu'),
+                      title: Text(adherent.nomComplet.isNotEmpty
+                          ? adherent.nomComplet
+                          : 'Adhérent inconnu'),
                       subtitle: Text('${part.pourcentageFormate} du total'),
                       trailing: Text(
                         part.montantFormate,
@@ -630,7 +658,9 @@ class _BeneficeFormScreenState extends ConsumerState<BeneficeFormScreen> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: Text(widget.benefice == null ? 'Nouveau bénéfice' : 'Modifier le bénéfice'),
+      title: Text(widget.benefice == null
+          ? 'Nouveau bénéfice'
+          : 'Modifier le bénéfice'),
       content: SingleChildScrollView(
         child: Form(
           key: _formKey,
@@ -641,7 +671,8 @@ class _BeneficeFormScreenState extends ConsumerState<BeneficeFormScreen> {
                 controller: _anneeController,
                 decoration: InputDecoration(labelText: 'Année'),
                 keyboardType: TextInputType.number,
-                validator: (value) => value?.isEmpty == true ? 'Champ obligatoire' : null,
+                validator: (value) =>
+                    value?.isEmpty == true ? 'Champ obligatoire' : null,
               ),
               TextFormField(
                 controller: _montantController,
@@ -724,7 +755,8 @@ class DistributionDialog extends ConsumerWidget {
         children: [
           Text('Montant à distribuer: ${benefice.montantFormate}'),
           SizedBox(height: 16),
-          Text('Nombre d\'adhérents actifs: ${adherents.where((a) => a.estActif).length}'),
+          Text(
+              'Nombre d\'adhérents actifs: ${adherents.where((a) => a.estActif).length}'),
           SizedBox(height: 16),
           Text(
             'La distribution sera calculée proportionnellement aux cotisations de chaque adhérent.',

@@ -12,6 +12,7 @@ import '../models/paiement.dart';
 import '../utils/constants.dart';
 import '../widgets/loading_widget.dart';
 import '../widgets/empty_state_widget.dart';
+import '../widgets/rounded_content_scaffold.dart';
 import '../config/app_colors.dart';
 import '../services/auth_service.dart';
 import '../services/theme_service.dart';
@@ -56,7 +57,7 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen>
     final canWrite = authService.canWrite;
     final isSuperAdmin = authService.isSuperAdmin;
 
-    return Scaffold(
+    return RoundedContentScaffold(
       body: Column(
         children: [
           _buildHeader(),
@@ -124,7 +125,7 @@ class _CotisationsScreenState extends ConsumerState<CotisationsScreen>
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           tooltip: 'Ajouter une cotisation individuelle',
-          backgroundColor: Colors.blue.shade600,
+          backgroundColor: AppColors.primary,
           foregroundColor: Colors.white,
         ),
       );

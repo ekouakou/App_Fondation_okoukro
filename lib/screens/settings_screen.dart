@@ -6,8 +6,11 @@ import '../models/app_user.dart';
 import '../services/database_service.dart';
 import '../services/auth_service.dart';
 import '../services/theme_service.dart';
+import '../config/app_color_schemes.dart';
+import '../widgets/rounded_content_scaffold.dart';
 import '../utils/constants.dart';
 import 'users_management_screen.dart';
+import 'audit_log_screen.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   @override
@@ -48,7 +51,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Widget build(BuildContext context) {
     final authService = context.watch<AuthService>();
 
-    return Scaffold(
+    return RoundedContentScaffold(
       body: ListView(
         padding: EdgeInsets.all(16),
         children: [
@@ -77,8 +80,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         Text(
           'Général',
           style: Theme.of(context).textTheme.titleLarge?.copyWith(
-            fontWeight: FontWeight.bold,
-          ),
+                fontWeight: FontWeight.bold,
+              ),
         ),
         SizedBox(height: 16),
         Card(
@@ -115,8 +118,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         Text(
           'Compte',
           style: Theme.of(context).textTheme.titleLarge?.copyWith(
-            fontWeight: FontWeight.bold,
-          ),
+                fontWeight: FontWeight.bold,
+              ),
         ),
         SizedBox(height: 16),
         Card(
@@ -134,15 +137,34 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               if (authService.isSuperAdmin) ...[
                 Divider(),
                 ListTile(
-                  leading: Icon(Icons.admin_panel_settings, color: Colors.deepPurple),
+                  leading: Icon(Icons.admin_panel_settings,
+                      color: Colors.deepPurple),
                   title: Text('Gestion des utilisateurs'),
-                  subtitle: Text('Créer les comptes Saisie, gérer les rôles des membres'),
+                  subtitle: Text(
+                      'Créer les comptes Saisie, gérer les rôles des membres'),
                   trailing: Icon(Icons.arrow_forward_ios),
                   onTap: () {
                     Navigator.push(
                       context,
                       MaterialPageRoute(
                         builder: (_) => const UsersManagementScreen(),
+                      ),
+                    );
+                  },
+                ),
+              ],
+              if (authService.canViewAuditLog) ...[
+                Divider(),
+                ListTile(
+                  leading: Icon(Icons.history_rounded, color: Colors.teal),
+                  title: Text('Piste d\'audit'),
+                  subtitle: Text('Historique des actions des utilisateurs'),
+                  trailing: Icon(Icons.arrow_forward_ios),
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const AuditLogScreen(),
                       ),
                     );
                   },
@@ -169,8 +191,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         Text(
           'Gestion des données',
           style: Theme.of(context).textTheme.titleLarge?.copyWith(
-            fontWeight: FontWeight.bold,
-          ),
+                fontWeight: FontWeight.bold,
+              ),
         ),
         SizedBox(height: 16),
         Card(
@@ -224,8 +246,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         Text(
           'Notifications',
           style: Theme.of(context).textTheme.titleLarge?.copyWith(
-            fontWeight: FontWeight.bold,
-          ),
+                fontWeight: FontWeight.bold,
+              ),
         ),
         SizedBox(height: 16),
         Card(
@@ -265,8 +287,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         Text(
           'Apparence',
           style: Theme.of(context).textTheme.titleLarge?.copyWith(
-            fontWeight: FontWeight.bold,
-          ),
+                fontWeight: FontWeight.bold,
+              ),
         ),
         SizedBox(height: 16),
         Card(
@@ -289,6 +311,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ListTile(
                 leading: Icon(Icons.palette),
                 title: Text('Thème de couleurs'),
+                subtitle: Text(_themeService.colorScheme.label),
                 trailing: Icon(Icons.arrow_forward_ios),
                 onTap: _showThemeSelector,
               ),
@@ -306,8 +329,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         Text(
           'À propos',
           style: Theme.of(context).textTheme.titleLarge?.copyWith(
-            fontWeight: FontWeight.bold,
-          ),
+                fontWeight: FontWeight.bold,
+              ),
         ),
         SizedBox(height: 16),
         Card(
@@ -316,7 +339,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ListTile(
                 leading: Icon(Icons.info),
                 title: Text('Version de l\'application'),
-                subtitle: Text('${AppConstants.appName} v${AppConstants.appVersion}'),
+                subtitle:
+                    Text('${AppConstants.appName} v${AppConstants.appVersion}'),
               ),
               Divider(),
               ListTile(
@@ -428,7 +452,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     try {
       // Implémentation simplifiée sans file_picker
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Exportation des données - Fonctionnalité à implémenter')),
+        SnackBar(
+            content:
+                Text('Exportation des données - Fonctionnalité à implémenter')),
       );
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -441,7 +467,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     try {
       // Implémentation simplifiée sans file_picker
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Importation des données - Fonctionnalité à implémenter')),
+        SnackBar(
+            content:
+                Text('Importation des données - Fonctionnalité à implémenter')),
       );
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -454,7 +482,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     try {
       // Implémentation simplifiée sans file_picker
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Sauvegarde de la base de données - Fonctionnalité à implémenter')),
+        SnackBar(
+            content: Text(
+                'Sauvegarde de la base de données - Fonctionnalité à implémenter')),
       );
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -467,7 +497,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     try {
       // Implémentation simplifiée sans file_picker
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Restauration de la base de données - Fonctionnalité à implémenter')),
+        SnackBar(
+            content: Text(
+                'Restauration de la base de données - Fonctionnalité à implémenter')),
       );
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -499,7 +531,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             SizedBox(height: 8),
             Text('ID: ${user?.uid ?? "Non disponible"}'),
             SizedBox(height: 8),
-            Text('Email vérifié: ${user?.emailVerified == true ? "Oui" : "Non"}'),
+            Text(
+                'Email vérifié: ${user?.emailVerified == true ? "Oui" : "Non"}'),
             if (user?.emailVerified == false) ...[
               SizedBox(height: 16),
               ElevatedButton(
@@ -621,17 +654,54 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   void _showThemeSelector() {
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Choisir un thème'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text('Thèmes disponibles à implémenter'),
-          ],
+      builder: (dialogContext) => AlertDialog(
+        title: Text('Thème de couleurs'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: Wrap(
+            spacing: 16,
+            runSpacing: 16,
+            children: AppColorSchemes.all.map((scheme) {
+              final isSelected = scheme.id == _themeService.colorScheme.id;
+              return GestureDetector(
+                onTap: () async {
+                  await _themeService.setColorScheme(scheme);
+                  if (!mounted) return;
+                  setState(() {});
+                  Navigator.pop(dialogContext);
+                },
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: LinearGradient(
+                          colors: [scheme.primary, scheme.primaryDark],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                        border: isSelected
+                            ? Border.all(color: Colors.black87, width: 3)
+                            : null,
+                      ),
+                      child: isSelected
+                          ? Icon(Icons.check, color: Colors.white)
+                          : null,
+                    ),
+                    SizedBox(height: 6),
+                    Text(scheme.label, style: TextStyle(fontSize: 12)),
+                  ],
+                ),
+              );
+            }).toList(),
+          ),
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => Navigator.pop(dialogContext),
             child: Text('Fermer'),
           ),
         ],

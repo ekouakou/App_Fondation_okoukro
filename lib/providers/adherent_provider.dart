@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/adherent.dart';
 import '../services/firebase_service.dart';
+import '../services/audit_service.dart';
 
 class AdherentNotifier extends StateNotifier<AsyncValue<List<Adherent>>> {
   AdherentNotifier() : super(const AsyncValue.loading()) {
@@ -21,13 +22,14 @@ class AdherentNotifier extends StateNotifier<AsyncValue<List<Adherent>>> {
   Future<void> addAdherent(Adherent adherent) async {
     try {
       await FirebaseService.insertAdherent(adherent);
+      await AuditService.log('Création d\'un adhérent',
+          cible: adherent.nomComplet);
       final courants = state.value;
       if (courants == null) {
         await loadAdherents();
         return;
       }
-      final maj = [...courants, adherent]
-        ..sort((a, b) {
+      final maj = [...courants, adherent]..sort((a, b) {
           final cmp = a.nom.compareTo(b.nom);
           return cmp != 0 ? cmp : a.prenom.compareTo(b.prenom);
         });
@@ -40,6 +42,8 @@ class AdherentNotifier extends StateNotifier<AsyncValue<List<Adherent>>> {
   Future<void> updateAdherent(Adherent adherent) async {
     try {
       await FirebaseService.updateAdherent(adherent);
+      await AuditService.log('Modification d\'un adhérent',
+          cible: adherent.nomComplet);
       final courants = state.value;
       if (courants == null) {
         await loadAdherents();
@@ -55,7 +59,12 @@ class AdherentNotifier extends StateNotifier<AsyncValue<List<Adherent>>> {
 
   Future<void> deleteAdherent(String id) async {
     try {
+      final nomCible = state.value
+          ?.firstWhere((a) => a.id == id,
+              orElse: () => Adherent(nom: id, prenom: '', telephone: ''))
+          .nomComplet;
       await FirebaseService.deleteAdherent(id);
+      await AuditService.log('Suppression d\'un adhérent', cible: nomCible);
       final courants = state.value;
       if (courants == null) {
         await loadAdherents();
@@ -82,10 +91,11 @@ class AdherentNotifier extends StateNotifier<AsyncValue<List<Adherent>>> {
   Future<void> clearAllData() async {
     try {
       state = const AsyncValue.loading();
-      
+
       // Vider toutes les collections dans l'ordre
       await FirebaseService.clearAllFinancialData();
-      
+      await AuditService.log('Suppression de toutes les données financières');
+
       // Recharger la liste
       await loadAdherents();
     } catch (error, stackTrace) {
@@ -96,13 +106,15 @@ class AdherentNotifier extends StateNotifier<AsyncValue<List<Adherent>>> {
   Future<void> resetWithNewAdherents(List<Adherent> newAdherents) async {
     try {
       state = const AsyncValue.loading();
-      
+
       // Vider tous les adhérents existants
       await FirebaseService.clearAllAdherents();
-      
+
       // Insérer les nouveaux adhérents
       await FirebaseService.insertMultipleAdherents(newAdherents);
-      
+      await AuditService.log('Réinitialisation des adhérents',
+          cible: '${newAdherents.length} adhérent(s) importé(s)');
+
       // Recharger la liste
       await loadAdherents();
     } catch (error, stackTrace) {
@@ -112,18 +124,21 @@ class AdherentNotifier extends StateNotifier<AsyncValue<List<Adherent>>> {
 
   List<Adherent> searchAdherents(String query) {
     if (query.isEmpty) return state.value ?? [];
-    
+
     final lowerQuery = query.toLowerCase();
-    return state.value?.where((adherent) =>
-      adherent.nom.toLowerCase().contains(lowerQuery) ||
-      adherent.prenom.toLowerCase().contains(lowerQuery) ||
-      adherent.telephone.contains(query) ||
-      adherent.email.toLowerCase().contains(lowerQuery)
-    ).toList() ?? [];
+    return state.value
+            ?.where((adherent) =>
+                adherent.nom.toLowerCase().contains(lowerQuery) ||
+                adherent.prenom.toLowerCase().contains(lowerQuery) ||
+                adherent.telephone.contains(query) ||
+                adherent.email.toLowerCase().contains(lowerQuery))
+            .toList() ??
+        [];
   }
 }
 
-final adherentProvider = StateNotifierProvider<AdherentNotifier, AsyncValue<List<Adherent>>>((ref) {
+final adherentProvider =
+    StateNotifierProvider<AdherentNotifier, AsyncValue<List<Adherent>>>((ref) {
   final notifier = AdherentNotifier();
   // Charger les adhérents automatiquement au démarrage
   Future.microtask(() => notifier.loadAdherents());
@@ -132,7 +147,7 @@ final adherentProvider = StateNotifierProvider<AdherentNotifier, AsyncValue<List
 
 final adherentsActifsProvider = Provider<List<Adherent>>((ref) {
   return ref.watch(adherentProvider).maybeWhen(
-    data: (adherents) => adherents.where((a) => a.estActif).toList(),
-    orElse: () => [],
-  );
+        data: (adherents) => adherents.where((a) => a.estActif).toList(),
+        orElse: () => [],
+      );
 });

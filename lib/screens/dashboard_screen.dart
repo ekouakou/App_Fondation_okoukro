@@ -1,4 +1,7 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, TargetPlatform;
 import '../config/app_dimensions.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,11 +16,13 @@ import '../providers/adherent_provider.dart';
 import '../providers/cotisation_provider.dart';
 import '../providers/paiement_provider.dart';
 import '../providers/benefice_provider.dart';
+import '../providers/search_provider.dart';
 import '../services/auth_service.dart';
 import '../services/theme_service.dart';
 import '../config/app_colors.dart';
 import '../utils/constants.dart';
 import '../widgets/loading_widget.dart';
+import '../widgets/rounded_content_scaffold.dart';
 import '../widgets/empty_state_widget.dart';
 import '../widgets/custom_tab_bar.dart';
 import '../widgets/bottom_sheets/reusable_bottom_sheet.dart';
@@ -35,22 +40,25 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
   late TabController _tabController;
   final ThemeService _themeService = ThemeService();
 
-  // File d'envoi groupé WhatsApp (voir section FAB plus bas).
-  List<Map<String, dynamic>> _fileEnvoiWhatsApp = [];
-  int _indexEnvoiWhatsApp = 0;
-  bool _attenteRetourWhatsApp = false;
-  ValueNotifier<_EtatEnvoiWhatsApp>? _etatEnvoiWhatsApp;
+  // File d'envoi groupé de relances (WhatsApp ou SMS, voir section FAB plus bas).
+  List<Map<String, dynamic>> _fileEnvoiRappel = [];
+  int _indexEnvoiRappel = 0;
+  bool _attenteRetourRappel = false;
+  String _canalEnvoiRappel = 'whatsapp';
+  Timer? _timerAvanceRappel;
+  ValueNotifier<_EtatEnvoiRappel>? _etatEnvoiRappel;
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
+    _tabController = TabController(length: 4, vsync: this);
     WidgetsBinding.instance.addObserver(this);
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _timerAvanceRappel?.cancel();
     _tabController.dispose();
     super.dispose();
   }
@@ -59,7 +67,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
     if (state == AppLifecycleState.resumed) {
-      _avancerFileEnvoiWhatsApp();
+      _avancerFileEnvoiRappel();
     }
   }
 
@@ -72,8 +80,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
     final isDarkMode = _themeService.isDarkMode;
     final canWrite = provider.Provider.of<AuthService>(context).canWrite;
 
-    return Scaffold(
-      backgroundColor:
+    return RoundedContentScaffold(
+      contentColor:
           isDarkMode ? const Color(0xFF0F1115) : const Color(0xFFF5F6FA),
       body: RefreshIndicator(
         onRefresh: _rafraichirDonnees,
@@ -728,6 +736,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
           tabs: [
             TabItem(title: 'Activités', icon: Icons.history_rounded),
             TabItem(title: 'Retards', icon: Icons.warning_amber_rounded),
+            TabItem(title: 'Soldés', icon: Icons.savings_outlined),
+            TabItem(
+                title: 'Paiement partiel',
+                icon: Icons.pending_actions_outlined),
           ],
         ),
       ),
@@ -739,9 +751,16 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
     return AnimatedBuilder(
       animation: _tabController,
       builder: (context, _) {
-        return _tabController.index == 0
-            ? _buildActivitiesTab(adherents, cotisations, paiements)
-            : _buildRetardTab(adherents, cotisations, paiements);
+        switch (_tabController.index) {
+          case 0:
+            return _buildActivitiesTab(adherents, cotisations, paiements);
+          case 1:
+            return _buildRetardTab(adherents, cotisations, paiements);
+          case 2:
+            return _buildSoldeTab(adherents, cotisations, paiements);
+          default:
+            return _buildPaiementPartielTab(adherents, cotisations, paiements);
+        }
       },
     );
   }
@@ -866,13 +885,27 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
 
     activities.sort((a, b) => b['date'].compareTo(a['date']));
 
+    final query = ref.watch(dashboardSearchQueryProvider).trim().toLowerCase();
+    if (query.isNotEmpty) {
+      activities.retainWhere((activity) {
+        final adherent = adherents.cast<Adherent?>().firstWhere(
+            (a) => a?.id == activity['adherentId'],
+            orElse: () => null);
+        return adherent != null && _correspondARecherche(adherent, query);
+      });
+    }
+
     if (activities.isEmpty) {
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 20),
         child: EmptyStateWidget(
-          icon: Icons.history_rounded,
-          title: 'Aucune activité',
-          subtitle: 'Aucune activité récente à afficher',
+          icon: query.isNotEmpty
+              ? Icons.search_off_rounded
+              : Icons.history_rounded,
+          title: query.isNotEmpty ? 'Aucun résultat' : 'Aucune activité',
+          subtitle: query.isNotEmpty
+              ? 'Aucun adhérent ne correspond à "$query"'
+              : 'Aucune activité récente à afficher',
         ),
       );
     }
@@ -955,18 +988,97 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
 
   Widget _buildRetardTab(List<Adherent> adherents, List<Cotisation> cotisations,
       List<Paiement> paiements) {
+    return _buildAdherentsStatutTab(
+      _getAdherentsRetard(adherents, cotisations, paiements),
+      accentColor: AppColors.error,
+      iconVide: Icons.check_circle_outline_rounded,
+      titreVide: 'Aucun retard',
+      sousTitreVide: 'Tous les adhérents sont à jour',
+    );
+  }
+
+  Widget _buildSoldeTab(List<Adherent> adherents, List<Cotisation> cotisations,
+      List<Paiement> paiements) {
+    return _buildAdherentsStatutTab(
+      _getAdherentsSoldes(adherents, cotisations, paiements),
+      accentColor: AppColors.success,
+      iconVide: Icons.savings_outlined,
+      titreVide: 'Aucun adhérent soldé',
+      sousTitreVide:
+          'Aucune cotisation entièrement payée pour $anneeSelectionnee',
+    );
+  }
+
+  Widget _buildPaiementPartielTab(List<Adherent> adherents,
+      List<Cotisation> cotisations, List<Paiement> paiements) {
+    return _buildAdherentsStatutTab(
+      _getAdherentsPaiementPartiel(adherents, cotisations, paiements),
+      accentColor: AppColors.warning,
+      iconVide: Icons.pending_actions_outlined,
+      titreVide: 'Aucun paiement partiel',
+      sousTitreVide:
+          'Aucun adhérent en paiement partiel pour $anneeSelectionnee',
+    );
+  }
+
+  /// Avatar de l'adhérent : même style que la liste des adhérents (cercle
+  /// clair teinté, photo si disponible sinon icône personne).
+  Widget _buildAvatarAdherent(Adherent adherent, Color accentColor) {
+    return Container(
+      width: 42,
+      height: 42,
+      decoration: BoxDecoration(
+        color: accentColor.withOpacity(0.08),
+        shape: BoxShape.circle,
+        border: Border.all(color: accentColor.withOpacity(0.2), width: 1),
+      ),
+      child: adherent.photoUrl.isNotEmpty
+          ? ClipRRect(
+              borderRadius: BorderRadius.circular(21),
+              child: Image.network(
+                adherent.photoUrl,
+                width: 42,
+                height: 42,
+                fit: BoxFit.cover,
+                errorBuilder: (context, error, stackTrace) => Icon(
+                  Icons.person,
+                  color: accentColor.withOpacity(0.6),
+                  size: 20,
+                ),
+              ),
+            )
+          : Icon(Icons.person, color: accentColor.withOpacity(0.6), size: 20),
+    );
+  }
+
+  /// Liste d'adhérents (en retard, soldés ou en paiement partiel selon
+  /// l'appelant), avec carte dépliable au clic affichant les actions.
+  Widget _buildAdherentsStatutTab(
+    List<Map<String, dynamic>> items, {
+    required Color accentColor,
+    required IconData iconVide,
+    required String titreVide,
+    required String sousTitreVide,
+  }) {
     final isDarkMode = _themeService.isDarkMode;
     final canWrite = provider.Provider.of<AuthService>(context).canWrite;
-    final adherentsRetard =
-        _getAdherentsRetard(adherents, cotisations, paiements);
+    final query = ref.watch(dashboardSearchQueryProvider).trim().toLowerCase();
+    final itemsFiltres = query.isEmpty
+        ? items
+        : items
+            .where((item) =>
+                _correspondARecherche(item['adherent'] as Adherent, query))
+            .toList();
 
-    if (adherentsRetard.isEmpty) {
+    if (itemsFiltres.isEmpty) {
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 20),
         child: EmptyStateWidget(
-          icon: Icons.check_circle_outline_rounded,
-          title: 'Aucun retard',
-          subtitle: 'Tous les adhérents sont à jour',
+          icon: query.isNotEmpty ? Icons.search_off_rounded : iconVide,
+          title: query.isNotEmpty ? 'Aucun résultat' : titreVide,
+          subtitle: query.isNotEmpty
+              ? 'Aucun adhérent ne correspond à "$query"'
+              : sousTitreVide,
         ),
       );
     }
@@ -976,12 +1088,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
         return Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20),
           child: Column(
-            children: adherentsRetard.map((item) {
+            children: itemsFiltres.map((item) {
               final adherent = item['adherent'] as Adherent;
               final pourcentagePaye =
                   (item['totalPaye'] / item['montantTotal'] * 100);
               final isExpanded = item['_expanded'] == true;
-              final initiales = _getInitiales(adherent);
               final aucunPaiement = (item['totalPaye'] as int) <= 0;
 
               return AnimatedContainer(
@@ -999,7 +1110,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                     borderRadius: BorderRadius.circular(18),
                     onTap: () => setStateLocal(() {
                       final nouvelEtat = !isExpanded;
-                      for (var autre in adherentsRetard) {
+                      for (var autre in itemsFiltres) {
                         autre['_expanded'] = false;
                       }
                       item['_expanded'] = nouvelEtat;
@@ -1011,29 +1122,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                         children: [
                           Row(
                             children: [
-                              Container(
-                                width: 42,
-                                height: 42,
-                                alignment: Alignment.center,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  gradient: LinearGradient(
-                                    colors: [
-                                      AppColors.error,
-                                      AppColors.errorDark
-                                    ],
-                                    begin: Alignment.topLeft,
-                                    end: Alignment.bottomRight,
-                                  ),
-                                ),
-                                child: Text(
-                                  initiales,
-                                  style: TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 14),
-                                ),
-                              ),
+                              _buildAvatarAdherent(adherent, accentColor),
                               SizedBox(width: 12),
                               Expanded(
                                 child: Column(
@@ -1138,44 +1227,88 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                                               ? null
                                               : () => _appelerAdherent(
                                                   adherent.telephone),
-                                      icon: Icon(Icons.call_rounded, size: 16),
-                                      label: Text('Appeler'),
+                                      icon: Icon(Icons.call_rounded, size: 13),
+                                      label: Text(
+                                        'Appeler',
+                                        style: TextStyle(fontSize: 11.5),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
                                       style: OutlinedButton.styleFrom(
-                                        padding:
-                                            EdgeInsets.symmetric(vertical: 10),
+                                        padding: EdgeInsets.symmetric(
+                                            horizontal: 4, vertical: 10),
                                         shape: RoundedRectangleBorder(
                                             borderRadius:
                                                 BorderRadius.circular(10)),
                                       ),
                                     ),
                                   ),
-                                  SizedBox(width: 10),
+                                  SizedBox(width: 6),
                                   Expanded(
                                     child: ElevatedButton.icon(
-                                      onPressed:
-                                          adherent.telephone.trim().isEmpty
-                                              ? null
-                                              : () {
-                                                  final message =
-                                                      _genererMessageWhatsApp(
-                                                          adherent,
-                                                          item['montantTotal']
-                                                              as int,
-                                                          item['totalPaye']
-                                                              as int,
-                                                          item['montantDu']
-                                                              as int);
-                                                  _envoyerMessageWhatsApp(
-                                                      adherent.telephone,
-                                                      message);
-                                                },
-                                      icon: Icon(Icons.chat_rounded, size: 16),
-                                      label: Text('WhatsApp'),
+                                      onPressed: adherent.telephone
+                                              .trim()
+                                              .isEmpty
+                                          ? null
+                                          : () {
+                                              final message =
+                                                  _genererMessageWhatsApp(
+                                                      adherent,
+                                                      item['montantTotal']
+                                                          as int,
+                                                      item['totalPaye'] as int,
+                                                      item['montantDu'] as int);
+                                              _envoyerMessageWhatsApp(
+                                                  adherent.telephone, message);
+                                            },
+                                      icon: Icon(Icons.chat_rounded, size: 13),
+                                      label: Text(
+                                        'WhatsApp',
+                                        style: TextStyle(fontSize: 11.5),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
                                       style: ElevatedButton.styleFrom(
                                         backgroundColor: Color(0xFF25D366),
                                         foregroundColor: Colors.white,
-                                        padding:
-                                            EdgeInsets.symmetric(vertical: 10),
+                                        padding: EdgeInsets.symmetric(
+                                            horizontal: 4, vertical: 10),
+                                        shape: RoundedRectangleBorder(
+                                            borderRadius:
+                                                BorderRadius.circular(10)),
+                                      ),
+                                    ),
+                                  ),
+                                  SizedBox(width: 6),
+                                  Expanded(
+                                    child: ElevatedButton.icon(
+                                      onPressed: adherent.telephone
+                                              .trim()
+                                              .isEmpty
+                                          ? null
+                                          : () {
+                                              final message =
+                                                  _genererMessageRappelSMS(
+                                                      adherent,
+                                                      item['montantTotal']
+                                                          as int,
+                                                      item['totalPaye'] as int,
+                                                      item['montantDu'] as int);
+                                              _envoyerMessageSMS(
+                                                  adherent.telephone, message);
+                                            },
+                                      icon: Icon(Icons.sms_rounded, size: 13),
+                                      label: Text(
+                                        'SMS',
+                                        style: TextStyle(fontSize: 11.5),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: AppColors.primary,
+                                        foregroundColor: Colors.white,
+                                        padding: EdgeInsets.symmetric(
+                                            horizontal: 4, vertical: 10),
                                         shape: RoundedRectangleBorder(
                                             borderRadius:
                                                 BorderRadius.circular(10)),
@@ -1184,40 +1317,44 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                                   ),
                                 ],
                               ),
-                              SizedBox(height: 10),
-                              SizedBox(
-                                width: double.infinity,
-                                child: ElevatedButton.icon(
-                                  onPressed: () {
-                                    final cotisation =
-                                        item['cotisation'] as Cotisation;
-                                    showDialog(
-                                      context: context,
-                                      builder: (_) => PaymentDialog(
-                                        cotisation: cotisation,
-                                        adherent: adherent,
-                                      ),
-                                    ).then((_) {
-                                      ref
-                                          .read(cotisationProvider.notifier)
-                                          .loadCotisations();
-                                      ref
-                                          .read(paiementProvider.notifier)
-                                          .loadPaiements();
-                                    });
-                                  },
-                                  icon: Icon(Icons.payments_rounded, size: 16),
-                                  label: Text('Procéder au paiement'),
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: AppColors.primary,
-                                    foregroundColor: Colors.white,
-                                    padding: EdgeInsets.symmetric(vertical: 11),
-                                    shape: RoundedRectangleBorder(
-                                        borderRadius:
-                                            BorderRadius.circular(10)),
+                              if ((item['montantDu'] as int) > 0) ...[
+                                SizedBox(height: 10),
+                                SizedBox(
+                                  width: double.infinity,
+                                  child: ElevatedButton.icon(
+                                    onPressed: () {
+                                      final cotisation =
+                                          item['cotisation'] as Cotisation;
+                                      showDialog(
+                                        context: context,
+                                        builder: (_) => PaymentDialog(
+                                          cotisation: cotisation,
+                                          adherent: adherent,
+                                        ),
+                                      ).then((_) {
+                                        ref
+                                            .read(cotisationProvider.notifier)
+                                            .loadCotisations();
+                                        ref
+                                            .read(paiementProvider.notifier)
+                                            .loadPaiements();
+                                      });
+                                    },
+                                    icon:
+                                        Icon(Icons.payments_rounded, size: 16),
+                                    label: Text('Procéder au paiement'),
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: AppColors.primary,
+                                      foregroundColor: Colors.white,
+                                      padding:
+                                          EdgeInsets.symmetric(vertical: 11),
+                                      shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(10)),
+                                    ),
                                   ),
                                 ),
-                              ),
+                              ],
                             ],
                           ],
                         ],
@@ -1263,8 +1400,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
             texte,
             style: TextStyle(
               fontSize: 12.5,
-              color: AppColors.getTextColor(isDarkMode,
-                  type: TextType.secondary),
+              color:
+                  AppColors.getTextColor(isDarkMode, type: TextType.secondary),
             ),
           ),
         ),
@@ -1317,12 +1454,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
     }
   }
 
-  String _getInitiales(Adherent adherent) {
-    final n = adherent.nom.isNotEmpty ? adherent.nom[0] : '';
-    final p = adherent.prenom.isNotEmpty ? adherent.prenom[0] : '';
-    return ('$n$p').toUpperCase();
-  }
-
   // ---------------------------------------------------------------------
   // FAB
   // ---------------------------------------------------------------------
@@ -1335,11 +1466,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
     if (adherentsRetard.isEmpty) return SizedBox.shrink();
 
     return FloatingActionButton.extended(
-      onPressed: () => _envoyerMessagesWhatsApp(adherentsRetard),
+      heroTag: 'dashboard_whatsapp_fab',
+      onPressed: () => _envoyerMessagesRappel(adherentsRetard),
       backgroundColor: Color(0xFF25D366),
       foregroundColor: Colors.white,
       elevation: 3,
-      icon: Icon(Icons.chat_rounded, size: 20),
+      icon: Icon(Icons.campaign_rounded, size: 20),
       label: Text(
         'Relancer (${adherentsRetard.length})',
         style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
@@ -1348,9 +1480,16 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
     );
   }
 
-  List<Map<String, dynamic>> _getAdherentsRetard(List<Adherent> adherents,
-      List<Cotisation> cotisations, List<Paiement> paiements) {
-    final adherentsRetard = <Map<String, dynamic>>[];
+  /// Adhérents actifs ayant une cotisation pour l'année sélectionnée et dont
+  /// le couple (montant payé, montant dû) correspond au prédicat donné.
+  /// Partagé par les onglets Retards / Soldés / Paiement partiel.
+  List<Map<String, dynamic>> _getAdherentsParStatut(
+    List<Adherent> adherents,
+    List<Cotisation> cotisations,
+    List<Paiement> paiements,
+    bool Function(int totalPaye, int montantDu) correspond,
+  ) {
+    final resultat = <Map<String, dynamic>>[];
 
     for (var adherent in adherents.where((a) => a.estActif == true)) {
       final cotisationsAnnee = cotisations
@@ -1372,11 +1511,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
             paiementAnnee.fold<int>(0, (sum, p) => sum + p.montantVerse);
         final montantDu = cotisationAnnee.montantAnnuel;
 
-        if (totalPaye < montantDu) {
-          adherentsRetard.add({
+        if (correspond(totalPaye, montantDu)) {
+          resultat.add({
             'adherent': adherent,
             'cotisation': cotisationAnnee,
-            'montantDu': montantDu - totalPaye,
+            'montantDu': montantDu > totalPaye ? montantDu - totalPaye : 0,
             'totalPaye': totalPaye,
             'montantTotal': montantDu,
             'paiements': paiementAnnee,
@@ -1385,27 +1524,56 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
       }
     }
 
-    return adherentsRetard;
+    return resultat;
   }
 
-  void _envoyerMessagesWhatsApp(
-      List<Map<String, dynamic>> adherentsRetard) {
+  List<Map<String, dynamic>> _getAdherentsRetard(List<Adherent> adherents,
+      List<Cotisation> cotisations, List<Paiement> paiements) {
+    return _getAdherentsParStatut(adherents, cotisations, paiements,
+        (totalPaye, montantDu) => totalPaye < montantDu);
+  }
+
+  List<Map<String, dynamic>> _getAdherentsSoldes(List<Adherent> adherents,
+      List<Cotisation> cotisations, List<Paiement> paiements) {
+    return _getAdherentsParStatut(adherents, cotisations, paiements,
+        (totalPaye, montantDu) => montantDu > 0 && totalPaye >= montantDu);
+  }
+
+  List<Map<String, dynamic>> _getAdherentsPaiementPartiel(
+      List<Adherent> adherents,
+      List<Cotisation> cotisations,
+      List<Paiement> paiements) {
+    return _getAdherentsParStatut(adherents, cotisations, paiements,
+        (totalPaye, montantDu) => totalPaye > 0 && totalPaye < montantDu);
+  }
+
+  /// Vérifie si un adhérent correspond à une recherche (nom, prénom ou
+  /// téléphone), utilisé par les onglets du tableau de bord.
+  bool _correspondARecherche(Adherent adherent, String query) {
+    if (query.isEmpty) return true;
+    final nom = adherent.nom.toLowerCase();
+    final prenom = adherent.prenom.toLowerCase();
+    return '$nom $prenom'.contains(query) ||
+        '$prenom $nom'.contains(query) ||
+        adherent.telephone.toLowerCase().contains(query);
+  }
+
+  void _envoyerMessagesRappel(List<Map<String, dynamic>> adherentsRetard) {
     final isDarkMode = _themeService.isDarkMode;
     final valides = adherentsRetard
-        .where((item) => (item['adherent'] as Adherent).telephone
-            .trim()
-            .isNotEmpty)
+        .where((item) =>
+            (item['adherent'] as Adherent).telephone.trim().isNotEmpty)
         .length;
     final ignores = adherentsRetard.length - valides;
 
     ReusableBottomSheet.show(
       context: context,
-      title: 'Relancer par WhatsApp',
+      title: 'Relancer les adhérents en retard',
       subtitle: '$valides adhérent(s) seront contactés',
-      icon: Icons.chat_rounded,
-      iconColor: Color(0xFF25D366),
-      iconBackgroundColor: Color(0xFF25D366).withOpacity(0.1),
-      initialChildSize: 0.4,
+      icon: Icons.campaign_rounded,
+      iconColor: AppColors.primary,
+      iconBackgroundColor: AppColors.primary.withOpacity(0.1),
+      initialChildSize: 0.42,
       minChildSize: 0.3,
       maxChildSize: 0.6,
       content: Padding(
@@ -1415,7 +1583,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'WhatsApp va s\'ouvrir automatiquement pour chaque adhérent, l\'un après l\'autre. Appuyez sur "Envoyer" dans WhatsApp puis revenez sur l\'application : le contact suivant s\'ouvrira tout seul.',
+              'Choisissez le canal d\'envoi. Les messages s\'ouvrent automatiquement l\'un après l\'autre : appuyez sur "Envoyer" puis revenez sur l\'application pour passer au contact suivant.',
               style: TextStyle(
                 fontSize: 13,
                 color: AppColors.getTextColor(isDarkMode,
@@ -1437,16 +1605,37 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                     ? null
                     : () {
                         Navigator.of(context).pop();
-                        _demarrerEnvoiGroupeWhatsApp(adherentsRetard);
+                        _demarrerEnvoiGroupeRappel(adherentsRetard, 'whatsapp');
                       },
-                icon: Icon(Icons.send_rounded, size: 18),
-                label: Text('Démarrer l\'envoi ($valides)'),
+                icon: Icon(Icons.chat_rounded, size: 18),
+                label: Text('WhatsApp ($valides)'),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Color(0xFF25D366),
                   foregroundColor: Colors.white,
                   padding: EdgeInsets.symmetric(vertical: 14),
-                  shape:
-                      RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12)),
+                ),
+              ),
+            ),
+            SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: valides == 0
+                    ? null
+                    : () {
+                        Navigator.of(context).pop();
+                        _demarrerEnvoiGroupeRappel(adherentsRetard, 'sms');
+                      },
+                icon: Icon(Icons.sms_rounded, size: 18),
+                label: Text('SMS ($valides)'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  padding: EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12)),
                 ),
               ),
             ),
@@ -1456,12 +1645,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
     );
   }
 
-  void _demarrerEnvoiGroupeWhatsApp(
-      List<Map<String, dynamic>> adherentsRetard) {
+  void _demarrerEnvoiGroupeRappel(
+      List<Map<String, dynamic>> adherentsRetard, String canal) {
     final file = adherentsRetard
-        .where((item) => (item['adherent'] as Adherent).telephone
-            .trim()
-            .isNotEmpty)
+        .where((item) =>
+            (item['adherent'] as Adherent).telephone.trim().isNotEmpty)
         .toList();
     final ignores = adherentsRetard.length - file.length;
 
@@ -1469,10 +1657,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
 
     final premier = file.first['adherent'] as Adherent;
 
-    _fileEnvoiWhatsApp = file;
-    _indexEnvoiWhatsApp = 0;
-    _attenteRetourWhatsApp = false;
-    _etatEnvoiWhatsApp = ValueNotifier(_EtatEnvoiWhatsApp(
+    _timerAvanceRappel?.cancel();
+    _canalEnvoiRappel = canal;
+    _fileEnvoiRappel = file;
+    _indexEnvoiRappel = 0;
+    _attenteRetourRappel = false;
+    _etatEnvoiRappel = ValueNotifier(_EtatEnvoiRappel(
+      canal: canal,
       total: file.length,
       index: 0,
       nomActuel: '${premier.prenom} ${premier.nom}',
@@ -1480,29 +1671,33 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
       ignores: ignores,
     ));
 
-    _afficherProgressionEnvoiWhatsApp();
-    _envoyerProchainMessageFile();
+    _afficherProgressionEnvoiRappel();
+    _envoyerProchainMessageFileRappel();
   }
 
-  void _afficherProgressionEnvoiWhatsApp() {
+  void _afficherProgressionEnvoiRappel() {
     final isDarkMode = _themeService.isDarkMode;
-    final notifier = _etatEnvoiWhatsApp!;
+    final notifier = _etatEnvoiRappel!;
+    final estWhatsApp = _canalEnvoiRappel == 'whatsapp';
+    final couleurCanal = estWhatsApp ? Color(0xFF25D366) : AppColors.primary;
+    final nomCanal = estWhatsApp ? 'WhatsApp' : 'SMS';
 
     ReusableBottomSheet.show(
       context: context,
-      title: 'Envoi des relances WhatsApp',
+      title: 'Envoi des relances $nomCanal',
       subtitle: 'Un contact à la fois',
-      icon: Icons.chat_rounded,
-      iconColor: Color(0xFF25D366),
-      iconBackgroundColor: Color(0xFF25D366).withOpacity(0.1),
-      initialChildSize: 0.4,
+      icon: estWhatsApp ? Icons.chat_rounded : Icons.sms_rounded,
+      iconColor: couleurCanal,
+      iconBackgroundColor: couleurCanal.withOpacity(0.1),
+      initialChildSize: 0.42,
       minChildSize: 0.3,
-      maxChildSize: 0.6,
-      content: ValueListenableBuilder<_EtatEnvoiWhatsApp>(
+      maxChildSize: 0.65,
+      content: ValueListenableBuilder<_EtatEnvoiRappel>(
         valueListenable: notifier,
         builder: (context, etat, _) {
           return Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 8.0),
+            padding:
+                const EdgeInsets.symmetric(horizontal: 24.0, vertical: 8.0),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1510,8 +1705,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                   ? [
                       Row(
                         children: [
-                          Icon(Icons.check_circle_rounded,
-                              color: Colors.green),
+                          Icon(Icons.check_circle_rounded, color: Colors.green),
                           SizedBox(width: 8),
                           Expanded(
                             child: Text(
@@ -1574,12 +1768,14 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                           value: etat.total == 0 ? 0 : etat.index / etat.total,
                           minHeight: 8,
                           backgroundColor: AppColors.getBorderColor(isDarkMode),
-                          color: Color(0xFF25D366),
+                          color: couleurCanal,
                         ),
                       ),
                       SizedBox(height: 14),
                       Text(
-                        'WhatsApp s\'est ouvert avec le message pré-rempli. Appuyez sur "Envoyer" dans WhatsApp puis revenez ici : le contact suivant s\'ouvrira automatiquement.',
+                        etat.compteARebours != null
+                            ? 'Contact suivant dans ${etat.compteARebours}s. Vous pouvez arrêter l\'envoi à tout moment.'
+                            : '$nomCanal s\'est ouvert avec le message pré-rempli. Appuyez sur "Envoyer" puis revenez ici : le contact suivant s\'ouvrira automatiquement.',
                         style: TextStyle(
                           fontSize: 12,
                           color: AppColors.getTextColor(isDarkMode,
@@ -1591,16 +1787,22 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                         children: [
                           Expanded(
                             child: OutlinedButton(
-                              onPressed: _arreterEnvoiGroupeWhatsApp,
+                              onPressed: _arreterEnvoiGroupeRappel,
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppColors.error,
+                                side: BorderSide(color: AppColors.error),
+                              ),
                               child: Text('Arrêter'),
                             ),
                           ),
                           SizedBox(width: 10),
                           Expanded(
                             child: ElevatedButton(
-                              onPressed: _avancerFileEnvoiWhatsApp,
+                              onPressed: etat.compteARebours != null
+                                  ? _declencherEnvoiImmediatRappel
+                                  : _avancerFileEnvoiRappel,
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: Color(0xFF25D366),
+                                backgroundColor: couleurCanal,
                                 foregroundColor: Colors.white,
                               ),
                               child: Text('Contact suivant'),
@@ -1614,60 +1816,100 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
         },
       ),
     ).whenComplete(() {
-      if (!_etatEnvoiWhatsApp!.value.termine) {
-        _nettoyerFileEnvoiWhatsApp();
+      if (!_etatEnvoiRappel!.value.termine) {
+        _nettoyerFileEnvoiRappel();
       }
     });
   }
 
-  Future<void> _envoyerProchainMessageFile() async {
-    final notifier = _etatEnvoiWhatsApp;
+  Future<void> _envoyerProchainMessageFileRappel() async {
+    final notifier = _etatEnvoiRappel;
     if (notifier == null) return;
 
-    if (_indexEnvoiWhatsApp >= _fileEnvoiWhatsApp.length) {
+    _timerAvanceRappel?.cancel();
+
+    if (_indexEnvoiRappel >= _fileEnvoiRappel.length) {
       notifier.value = notifier.value
-          .copyWith(index: _fileEnvoiWhatsApp.length, termine: true);
+          .copyWith(index: _fileEnvoiRappel.length, termine: true);
       return;
     }
 
-    final item = _fileEnvoiWhatsApp[_indexEnvoiWhatsApp];
+    final item = _fileEnvoiRappel[_indexEnvoiRappel];
     final adherent = item['adherent'] as Adherent;
-    final message = _genererMessageWhatsApp(adherent,
-        item['montantTotal'] as int, item['totalPaye'] as int,
-        item['montantDu'] as int);
+    final estWhatsApp = _canalEnvoiRappel == 'whatsapp';
+    final message = estWhatsApp
+        ? _genererMessageWhatsApp(adherent, item['montantTotal'] as int,
+            item['totalPaye'] as int, item['montantDu'] as int)
+        : _genererMessageRappelSMS(adherent, item['montantTotal'] as int,
+            item['totalPaye'] as int, item['montantDu'] as int);
 
     notifier.value = notifier.value.copyWith(
-      index: _indexEnvoiWhatsApp,
+      index: _indexEnvoiRappel,
       nomActuel: '${adherent.prenom} ${adherent.nom}',
+      clearCompteARebours: true,
     );
 
-    _attenteRetourWhatsApp = true;
-    final envoye = await _envoyerMessageWhatsApp(adherent.telephone, message);
+    _attenteRetourRappel = true;
+    final envoye = estWhatsApp
+        ? await _envoyerMessageWhatsApp(adherent.telephone, message)
+        : await _envoyerMessageSMS(adherent.telephone, message);
 
-    // Si WhatsApp n'a pas pu s'ouvrir, l'app n'a jamais quitté le premier
-    // plan : il n'y aura pas de retour à détecter, donc on avance seul.
+    // Si l'application de messagerie n'a pas pu s'ouvrir, l'app n'a jamais
+    // quitté le premier plan : il n'y aura pas de retour à détecter, donc on
+    // avance seul.
     if (!envoye) {
-      _avancerFileEnvoiWhatsApp();
+      _avancerFileEnvoiRappel();
     }
   }
 
-  void _avancerFileEnvoiWhatsApp() {
-    if (!_attenteRetourWhatsApp) return;
-    _attenteRetourWhatsApp = false;
-    _indexEnvoiWhatsApp++;
-    Future.delayed(Duration(milliseconds: 500), () {
-      if (!mounted) return;
-      _envoyerProchainMessageFile();
+  void _avancerFileEnvoiRappel() {
+    if (!_attenteRetourRappel) return;
+    _attenteRetourRappel = false;
+    _indexEnvoiRappel++;
+    _demarrerCompteARebours();
+  }
+
+  /// Laisse quelques secondes, avec un compte à rebours visible et annulable
+  /// à tout instant, avant d'ouvrir automatiquement le contact suivant.
+  /// Sans ce délai, le retour dans l'app depuis WhatsApp/SMS relançait la
+  /// messagerie immédiatement, ne laissant aucune fenêtre réelle pour
+  /// appuyer sur "Arrêter".
+  void _demarrerCompteARebours() {
+    _timerAvanceRappel?.cancel();
+    final notifier = _etatEnvoiRappel;
+    if (notifier == null) return;
+
+    var restant = 2;
+    notifier.value = notifier.value.copyWith(compteARebours: restant);
+
+    _timerAvanceRappel = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted || _fileEnvoiRappel.isEmpty) {
+        timer.cancel();
+        return;
+      }
+      restant--;
+      if (restant <= 0) {
+        timer.cancel();
+        _envoyerProchainMessageFileRappel();
+      } else {
+        notifier.value = notifier.value.copyWith(compteARebours: restant);
+      }
     });
   }
 
-  void _nettoyerFileEnvoiWhatsApp() {
-    _attenteRetourWhatsApp = false;
-    _fileEnvoiWhatsApp = [];
+  void _declencherEnvoiImmediatRappel() {
+    _timerAvanceRappel?.cancel();
+    _envoyerProchainMessageFileRappel();
   }
 
-  void _arreterEnvoiGroupeWhatsApp() {
-    _nettoyerFileEnvoiWhatsApp();
+  void _nettoyerFileEnvoiRappel() {
+    _timerAvanceRappel?.cancel();
+    _attenteRetourRappel = false;
+    _fileEnvoiRappel = [];
+  }
+
+  void _arreterEnvoiGroupeRappel() {
+    _nettoyerFileEnvoiRappel();
     if (Navigator.of(context).canPop()) {
       Navigator.of(context).pop();
     }
@@ -1756,8 +1998,7 @@ Pour toute question, n'hésitez pas à nous contacter.
     }
 
     final encodedMessage = Uri.encodeComponent(message);
-    final uri =
-        Uri.parse('https://wa.me/$numeroWhatsApp?text=$encodedMessage');
+    final uri = Uri.parse('https://wa.me/$numeroWhatsApp?text=$encodedMessage');
 
     bool envoye = false;
     try {
@@ -1795,6 +2036,78 @@ Pour toute question, n'hésitez pas à nous contacter.
     return envoye;
   }
 
+  /// Message de rappel en texte brut (sans mise en forme WhatsApp) pour SMS.
+  String _genererMessageRappelSMS(
+      Adherent adherent, int montantTotal, int totalPaye, int montantDu) {
+    final formatCurrency = NumberFormat.currency(
+      locale: 'fr_FR',
+      symbol: 'FCFA',
+      decimalDigits: 0,
+    );
+
+    return 'Fondation Okoukro - Bonjour ${adherent.prenom} ${adherent.nom}, '
+        'votre cotisation $anneeSelectionnee : total ${formatCurrency.format(montantTotal)}, '
+        'payé ${formatCurrency.format(totalPaye)}, reste à payer '
+        '${formatCurrency.format(montantDu)}. Merci de régulariser votre '
+        'situation dans les meilleurs délais.';
+  }
+
+  Future<bool> _envoyerMessageSMS(String telephone, String message) async {
+    final numero = telephone.trim();
+
+    if (numero.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Numéro de téléphone invalide : "$telephone"'),
+          backgroundColor: Colors.red,
+          duration: Duration(seconds: 3),
+        ),
+      );
+      return false;
+    }
+
+    // Sur iOS, le paramètre "body" du schéma sms: doit être introduit par
+    // "&" (et non "?") pour être reconnu par l'app Messages.
+    final separateur = defaultTargetPlatform == TargetPlatform.iOS ? '&' : '?';
+    final uri = Uri.parse(
+        'sms:$numero${separateur}body=${Uri.encodeComponent(message)}');
+
+    bool envoye = false;
+    try {
+      envoye = await launchUrl(uri);
+    } catch (_) {
+      envoye = false;
+    }
+
+    if (!mounted) return envoye;
+
+    if (envoye) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('SMS ouvert pour $numero'),
+          backgroundColor: Colors.green,
+          duration: Duration(seconds: 2),
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+              'Impossible d\'ouvrir l\'application SMS. Vérifiez le numéro.'),
+          backgroundColor: Colors.red,
+          duration: Duration(seconds: 4),
+          action: SnackBarAction(
+            label: 'Copier message',
+            textColor: Colors.white,
+            onPressed: () => _copierMessageDansPressePapiers(message),
+          ),
+        ),
+      );
+    }
+
+    return envoye;
+  }
+
   Future<void> _copierMessageDansPressePapiers(String message) async {
     await Clipboard.setData(ClipboardData(text: message));
     ScaffoldMessenger.of(context).showSnackBar(
@@ -1818,30 +2131,43 @@ Pour toute question, n'hésitez pas à nous contacter.
   }
 }
 
-/// État de la file d'envoi groupé WhatsApp, affiché dans la feuille de
-/// progression (voir _afficherProgressionEnvoiWhatsApp).
-class _EtatEnvoiWhatsApp {
+/// État de la file d'envoi groupé de relances (WhatsApp ou SMS), affiché
+/// dans la feuille de progression (voir _afficherProgressionEnvoiRappel).
+class _EtatEnvoiRappel {
+  final String canal;
   final int total;
   final int index;
   final String nomActuel;
   final bool termine;
   final int ignores;
+  final int? compteARebours;
 
-  const _EtatEnvoiWhatsApp({
+  const _EtatEnvoiRappel({
+    required this.canal,
     required this.total,
     required this.index,
     required this.nomActuel,
     required this.termine,
     required this.ignores,
+    this.compteARebours,
   });
 
-  _EtatEnvoiWhatsApp copyWith({int? index, String? nomActuel, bool? termine}) {
-    return _EtatEnvoiWhatsApp(
+  _EtatEnvoiRappel copyWith({
+    int? index,
+    String? nomActuel,
+    bool? termine,
+    int? compteARebours,
+    bool clearCompteARebours = false,
+  }) {
+    return _EtatEnvoiRappel(
+      canal: canal,
       total: total,
       index: index ?? this.index,
       nomActuel: nomActuel ?? this.nomActuel,
       termine: termine ?? this.termine,
       ignores: ignores,
+      compteARebours:
+          clearCompteARebours ? null : (compteARebours ?? this.compteARebours),
     );
   }
 }

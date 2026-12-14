@@ -1,10 +1,13 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart' as provider;
 import 'package:firebase_core/firebase_core.dart';
-import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, TargetPlatform;
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart'
+    show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'package:intl/intl.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'screens/dashboard_screen.dart';
@@ -19,10 +22,15 @@ import 'services/auth_service.dart';
 import 'services/theme_service.dart';
 import 'models/app_user.dart';
 import 'providers/search_provider.dart';
+import 'providers/rapports_ui_provider.dart';
+import 'providers/rapport_provider.dart';
 import 'config/app_theme.dart';
 import 'utils/constants.dart';
 import 'firebase_options.dart';
 import 'widgets/custom_sliver_app_bar.dart';
+import 'widgets/rounded_content_scaffold.dart';
+import 'widgets/connectivity_banner.dart';
+import 'services/connectivity_service.dart';
 
 // Provider pour ThemeService
 final themeServiceProvider = ChangeNotifierProvider((ref) => ThemeService());
@@ -41,6 +49,15 @@ void main() async {
         options: DefaultFirebaseOptions.currentPlatform,
       );
     }
+    // Persistance locale explicite (déjà la valeur par défaut sur mobile,
+    // mais rendue explicite ici) : les lectures servent le cache hors-ligne
+    // et les écritures (set/update/delete) sont mises en file d'attente
+    // localement puis synchronisées automatiquement par le SDK dès le
+    // retour du réseau — aucune file d'attente maison nécessaire.
+    FirebaseFirestore.instance.settings = const Settings(
+      persistenceEnabled: true,
+      cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED,
+    );
     print('Firebase initialisé avec succès pour ${defaultTargetPlatform.name}');
   } catch (e) {
     if (Firebase.apps.isEmpty) {
@@ -54,6 +71,10 @@ void main() async {
     DeviceOrientation.portraitUp,
     DeviceOrientation.portraitDown,
   ]);
+
+  // Démarre le sondage de connectivité (indépendant de Firebase) : utilisé
+  // uniquement pour le bandeau d'information, voir ConnectivityBanner.
+  unawaited(ConnectivityService().init());
 
   if (firebaseInitError != null) {
     runApp(
@@ -104,18 +125,27 @@ class MyApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final themeService = ref.watch(themeServiceProvider);
-    
+
     // Charger le thème au démarrage
     WidgetsBinding.instance.addPostFrameCallback((_) {
       themeService.loadTheme();
     });
-    
+
     return MaterialApp(
       title: AppConstants.appName,
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,
       themeMode: themeService.themeMode,
+      // Bandeau de connectivité superposé à tous les écrans, y compris
+      // l'authentification.
+      builder: (context, child) => Stack(
+        children: [
+          if (child != null) child,
+          const Positioned(
+              top: 0, left: 0, right: 0, child: ConnectivityBanner()),
+        ],
+      ),
       home: Builder(
         builder: (context) {
           final authService = context.watch<AuthService>();
@@ -149,7 +179,8 @@ class MyApp extends ConsumerWidget {
                       const SizedBox(height: 16),
                       const Text(
                         'Compte désactivé',
-                        style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                        style: TextStyle(
+                            fontSize: 20, fontWeight: FontWeight.bold),
                       ),
                       const SizedBox(height: 8),
                       const Text(
@@ -187,14 +218,26 @@ class _MainScreenState extends ConsumerState<MainScreen> {
   final TextEditingController _searchController = TextEditingController();
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
 
-  bool get _supportsSearch => _selectedIndex == 1 || _selectedIndex == 2;
+  /// Active le fond dynamique (dégradé) de l'AppBar principale. Passer à
+  /// `false` pour revenir au fond uni habituel.
+  static const bool _useFondDynamiqueAppBar = true;
+
+  bool get _supportsSearch =>
+      _selectedIndex == 0 ||
+      _selectedIndex == 1 ||
+      _selectedIndex == 2 ||
+      (_selectedIndex == 4 && ref.read(rapportsAdvancedModeProvider));
 
   StateProvider<String>? get _activeSearchProvider {
     switch (_selectedIndex) {
+      case 0:
+        return dashboardSearchQueryProvider;
       case 1:
         return adherentsSearchQueryProvider;
       case 2:
         return cotisationsSearchQueryProvider;
+      case 4:
+        return rapportsSearchQueryProvider;
       default:
         return null;
     }
@@ -202,10 +245,14 @@ class _MainScreenState extends ConsumerState<MainScreen> {
 
   String get _searchHint {
     switch (_selectedIndex) {
+      case 0:
+        return 'Rechercher un adhérent...';
       case 1:
         return 'Rechercher par nom, téléphone...';
       case 2:
         return 'Rechercher une cotisation...';
+      case 4:
+        return 'Rechercher un rapport...';
       default:
         return 'Rechercher...';
     }
@@ -290,10 +337,81 @@ class _MainScreenState extends ConsumerState<MainScreen> {
     });
   }
 
+  /// Icône générique selon l'onglet courant, affichée quand on ne recherche
+  /// pas déjà. Les Rapports y ajoutent leurs actions propres (mode, filtre,
+  /// rafraîchir) pour ne plus avoir leur propre AppBar imbriquée.
+  List<Widget>? _buildDefaultActions() {
+    if (_selectedIndex == 4) {
+      final useAdvancedMode = ref.watch(rapportsAdvancedModeProvider);
+      return [
+        if (useAdvancedMode)
+          Tooltip(
+            message: 'Rechercher',
+            child: AppBarIconButton(
+              icon: Icons.search,
+              onTap: _startSearch,
+              hasCustomBg: _useFondDynamiqueAppBar,
+              iconColor: _useFondDynamiqueAppBar ? Colors.white : null,
+            ),
+          ),
+        Tooltip(
+          message: useAdvancedMode ? 'Mode simple' : 'Mode avancé',
+          child: AppBarIconButton(
+            icon: useAdvancedMode ? Icons.view_list : Icons.dashboard,
+            onTap: () {
+              final notifier = ref.read(rapportsAdvancedModeProvider.notifier);
+              final nextValue = !notifier.state;
+              notifier.state = nextValue;
+              if (!nextValue) _stopSearch();
+            },
+            hasCustomBg: _useFondDynamiqueAppBar,
+            iconColor: _useFondDynamiqueAppBar ? Colors.white : null,
+          ),
+        ),
+        if (useAdvancedMode) ...[
+          Tooltip(
+            message: 'Filtrer',
+            child: AppBarIconButton(
+              icon: Icons.filter_list,
+              onTap: () => showRapportsFilterDialog(context, ref),
+              hasCustomBg: _useFondDynamiqueAppBar,
+              iconColor: _useFondDynamiqueAppBar ? Colors.white : null,
+            ),
+          ),
+          Tooltip(
+            message: 'Rafraîchir',
+            child: AppBarIconButton(
+              icon: Icons.refresh,
+              onTap: () => ref.read(rapportProvider.notifier).loadRapports(),
+              hasCustomBg: _useFondDynamiqueAppBar,
+              iconColor: _useFondDynamiqueAppBar ? Colors.white : null,
+            ),
+          ),
+        ],
+      ];
+    }
+
+    if (!_supportsSearch) return null;
+
+    return [
+      Tooltip(
+        message: 'Rechercher',
+        child: AppBarIconButton(
+          icon: Icons.search,
+          onTap: _startSearch,
+          hasCustomBg: _useFondDynamiqueAppBar,
+          iconColor: _useFondDynamiqueAppBar ? Colors.white : null,
+        ),
+      ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.listen<String>(adherentsSearchQueryProvider, (previous, next) {
-      if (_selectedIndex == 1 && next.isEmpty && _searchController.text.isNotEmpty) {
+      if (_selectedIndex == 1 &&
+          next.isEmpty &&
+          _searchController.text.isNotEmpty) {
         _searchController.clear();
         setState(() {});
       }
@@ -302,10 +420,11 @@ class _MainScreenState extends ConsumerState<MainScreen> {
     final showSearchField = _isSearching && _supportsSearch;
     final authService = context.watch<AuthService>();
 
-    return Scaffold(
-      key: _scaffoldKey,
+    return RoundedContentScaffold(
+      scaffoldKey: _scaffoldKey,
       appBar: CustomSliverAppBar(
         title: _getScreenTitle(),
+        useDynamicBackground: _useFondDynamiqueAppBar,
         titleWidget: showSearchField
             ? AppBarSearchField(
                 controller: _searchController,
@@ -322,40 +441,34 @@ class _MainScreenState extends ConsumerState<MainScreen> {
         isSliver: false,
         leading: showSearchField
             ? IconButton(
-                icon: const Icon(Icons.arrow_back),
+                icon: Icon(Icons.arrow_back,
+                    color: _useFondDynamiqueAppBar ? Colors.white : null),
                 tooltip: 'Fermer la recherche',
                 onPressed: _stopSearch,
               )
             : IconButton(
-                icon: const Icon(Icons.menu),
+                icon: Icon(Icons.menu,
+                    color: _useFondDynamiqueAppBar ? Colors.white : null),
                 onPressed: () => _scaffoldKey.currentState?.openDrawer(),
               ),
         actions: showSearchField
             ? [
                 if (_searchController.text.isNotEmpty)
                   IconButton(
-                    icon: const Icon(Icons.clear),
+                    icon: Icon(Icons.clear,
+                        color: _useFondDynamiqueAppBar ? Colors.white : null),
                     tooltip: 'Effacer',
                     onPressed: _clearSearch,
                   )
                 else
                   IconButton(
-                    icon: const Icon(Icons.close),
+                    icon: Icon(Icons.close,
+                        color: _useFondDynamiqueAppBar ? Colors.white : null),
                     tooltip: 'Fermer',
                     onPressed: _stopSearch,
                   ),
               ]
-            : (_supportsSearch
-                ? [
-                    Tooltip(
-                      message: 'Rechercher',
-                      child: AppBarIconButton(
-                        icon: Icons.search,
-                        onTap: _startSearch,
-                      ),
-                    ),
-                  ]
-                : null),
+            : _buildDefaultActions(),
       ),
       body: IndexedStack(
         index: _selectedIndex,
@@ -397,7 +510,10 @@ class _MainScreenState extends ConsumerState<MainScreen> {
                           Text(
                             authService.user!.email!,
                             style: TextStyle(
-                              color: Theme.of(context).colorScheme.onPrimary.withOpacity(0.85),
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onPrimary
+                                  .withOpacity(0.85),
                               fontSize: 12,
                             ),
                             maxLines: 1,
@@ -405,9 +521,13 @@ class _MainScreenState extends ConsumerState<MainScreen> {
                           ),
                         const SizedBox(height: 6),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 3),
                           decoration: BoxDecoration(
-                            color: Theme.of(context).colorScheme.onPrimary.withOpacity(0.2),
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onPrimary
+                                .withOpacity(0.2),
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: Text(
@@ -438,7 +558,8 @@ class _MainScreenState extends ConsumerState<MainScreen> {
                           color: isSelected
                               ? Theme.of(context).colorScheme.primary
                               : Theme.of(context).colorScheme.onSurface,
-                          fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                          fontWeight:
+                              isSelected ? FontWeight.bold : FontWeight.normal,
                         ),
                       ),
                       selected: isSelected,

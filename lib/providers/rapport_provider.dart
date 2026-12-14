@@ -5,6 +5,7 @@ import '../models/benefice.dart';
 import '../models/adherent.dart';
 import '../services/firebase_service.dart';
 import '../services/export_service.dart';
+import '../services/audit_service.dart';
 
 class RapportNotifier extends StateNotifier<AsyncValue<List<Rapport>>> {
   RapportNotifier() : super(const AsyncValue.loading());
@@ -22,6 +23,7 @@ class RapportNotifier extends StateNotifier<AsyncValue<List<Rapport>>> {
   Future<void> addRapport(Rapport rapport) async {
     try {
       await FirebaseService.insertRapport(rapport);
+      await AuditService.log('Génération d\'un rapport', cible: rapport.titre);
       final courants = state.value;
       if (courants == null) {
         await loadRapports();
@@ -38,6 +40,8 @@ class RapportNotifier extends StateNotifier<AsyncValue<List<Rapport>>> {
   Future<void> updateRapport(Rapport rapport) async {
     try {
       await FirebaseService.updateRapport(rapport);
+      await AuditService.log('Modification d\'un rapport',
+          cible: rapport.titre);
       final courants = state.value;
       if (courants == null) {
         await loadRapports();
@@ -53,7 +57,15 @@ class RapportNotifier extends StateNotifier<AsyncValue<List<Rapport>>> {
 
   Future<void> deleteRapport(String rapportId) async {
     try {
+      String? titreCible;
+      for (final r in state.value ?? []) {
+        if (r.id == rapportId) {
+          titreCible = r.titre;
+          break;
+        }
+      }
       await FirebaseService.deleteRapport(rapportId);
+      await AuditService.log('Suppression d\'un rapport', cible: titreCible);
       final courants = state.value;
       if (courants == null) {
         await loadRapports();
@@ -83,12 +95,14 @@ class RapportNotifier extends StateNotifier<AsyncValue<List<Rapport>>> {
       List<Cotisation> cotisationsFiltrees = cotisations.where((cotisation) {
         final annee = cotisation.annee;
         final dateCotisation = DateTime(annee);
-        
-        bool estDansPeriode = (dateCotisation.isAfter(dateDebut.subtract(Duration(days: 1))) && 
-                                dateCotisation.isBefore(dateFin.add(Duration(days: 1))));
-        
-        bool estAdherentCorrespond = adherentId == null || cotisation.adherentId == adherentId;
-        
+
+        bool estDansPeriode =
+            (dateCotisation.isAfter(dateDebut.subtract(Duration(days: 1))) &&
+                dateCotisation.isBefore(dateFin.add(Duration(days: 1))));
+
+        bool estAdherentCorrespond =
+            adherentId == null || cotisation.adherentId == adherentId;
+
         return estDansPeriode && estAdherentCorrespond;
       }).toList();
 
@@ -127,12 +141,16 @@ class RapportNotifier extends StateNotifier<AsyncValue<List<Rapport>>> {
         dateDebut: dateDebut,
         dateFin: dateFin,
         adherentId: adherentId,
-        description: description.isNotEmpty ? description : 'Rapport généré automatiquement',
+        description: description.isNotEmpty
+            ? description
+            : 'Rapport généré automatiquement',
         generePar: generePar,
         donnees: {
           'totalCotisations': totalCotisations,
           'nombreCotisations': nombreCotisations,
-          'nombreAdherents': adherentId != null ? 1 : detailsCotisations.map((d) => d['adherentId']).toSet().length,
+          'nombreAdherents': adherentId != null
+              ? 1
+              : detailsCotisations.map((d) => d['adherentId']).toSet().length,
           'detailsCotisations': detailsCotisations,
         },
       );
@@ -157,8 +175,9 @@ class RapportNotifier extends StateNotifier<AsyncValue<List<Rapport>>> {
 
       // Filtrer les bénéfices selon la période
       List<Benefice> beneficesFiltres = benefices.where((benefice) {
-        return benefice.dateDistribution.isAfter(dateDebut.subtract(Duration(days: 1))) && 
-               benefice.dateDistribution.isBefore(dateFin.add(Duration(days: 1)));
+        return benefice.dateDistribution
+                .isAfter(dateDebut.subtract(Duration(days: 1))) &&
+            benefice.dateDistribution.isBefore(dateFin.add(Duration(days: 1)));
       }).toList();
 
       // Calculer les statistiques
@@ -185,7 +204,9 @@ class RapportNotifier extends StateNotifier<AsyncValue<List<Rapport>>> {
         periode: _determinerPeriode(dateDebut, dateFin),
         dateDebut: dateDebut,
         dateFin: dateFin,
-        description: description.isNotEmpty ? description : 'Rapport généré automatiquement',
+        description: description.isNotEmpty
+            ? description
+            : 'Rapport généré automatiquement',
         generePar: generePar,
         donnees: {
           'totalBenefices': totalBenefices,
@@ -236,12 +257,15 @@ class RapportNotifier extends StateNotifier<AsyncValue<List<Rapport>>> {
         dateDebut: dateDebut,
         dateFin: dateFin,
         adherentId: adherentId,
-        description: description.isNotEmpty ? description : 'Rapport global généré automatiquement',
+        description: description.isNotEmpty
+            ? description
+            : 'Rapport global généré automatiquement',
         generePar: generePar,
         donnees: {
           'totalCotisations': rapportCotisations.totalCotisations,
           'totalBenefices': rapportBenefices.totalBenefices,
-          'solde': rapportCotisations.totalCotisations - rapportBenefices.totalBenefices,
+          'solde': rapportCotisations.totalCotisations -
+              rapportBenefices.totalBenefices,
           'nombreCotisations': rapportCotisations.nombreCotisations,
           'nombreBenefices': rapportBenefices.donnees['nombreBenefices'] ?? 0,
           'nombreAdherents': rapportCotisations.nombreAdherents,
@@ -276,7 +300,9 @@ class RapportNotifier extends StateNotifier<AsyncValue<List<Rapport>>> {
         dateFin: dateFin,
         adherentId: adherentId,
         titre: titre.isNotEmpty ? titre : 'Rapport de ${adherent.nomComplet}',
-        description: description.isNotEmpty ? description : 'Rapport individuel généré automatiquement',
+        description: description.isNotEmpty
+            ? description
+            : 'Rapport individuel généré automatiquement',
         generePar: generePar,
       );
 
@@ -296,7 +322,8 @@ class RapportNotifier extends StateNotifier<AsyncValue<List<Rapport>>> {
       await updateRapport(rapportAdherent);
       return rapportAdherent;
     } catch (error) {
-      throw Exception('Erreur lors de la génération du rapport de l\'adhérent: $error');
+      throw Exception(
+          'Erreur lors de la génération du rapport de l\'adhérent: $error');
     }
   }
 
@@ -326,12 +353,14 @@ class RapportNotifier extends StateNotifier<AsyncValue<List<Rapport>>> {
 
   List<Rapport> getRapportsByPeriode(DateTime debut, DateTime fin) {
     return state.value?.where((r) {
-      return r.dateDebut.isAfter(debut.subtract(Duration(days: 1))) && 
-             r.dateFin.isBefore(fin.add(Duration(days: 1)));
-    }).toList() ?? [];
+          return r.dateDebut.isAfter(debut.subtract(Duration(days: 1))) &&
+              r.dateFin.isBefore(fin.add(Duration(days: 1)));
+        }).toList() ??
+        [];
   }
 
-  Future<void> exporterRapport(Rapport rapport, List<Adherent> adherents, {String format = 'pdf'}) async {
+  Future<void> exporterRapport(Rapport rapport, List<Adherent> adherents,
+      {String format = 'pdf'}) async {
     try {
       switch (format.toLowerCase()) {
         case 'json':
@@ -346,29 +375,35 @@ class RapportNotifier extends StateNotifier<AsyncValue<List<Rapport>>> {
           await ExportService.exportRapportPDF(rapport, adherents);
           break;
       }
+      await AuditService.log('Export d\'un rapport',
+          cible: '${rapport.titre} (${format.toUpperCase()})');
     } catch (error) {
       throw Exception('Erreur lors de l\'exportation: $error');
     }
   }
 }
 
-final rapportProvider = StateNotifierProvider<RapportNotifier, AsyncValue<List<Rapport>>>((ref) {
+final rapportProvider =
+    StateNotifierProvider<RapportNotifier, AsyncValue<List<Rapport>>>((ref) {
   final notifier = RapportNotifier();
   // Charger les rapports automatiquement au démarrage
   Future.microtask(() => notifier.loadRapports());
   return notifier;
 });
 
-final rapportsByTypeProvider = Provider.family<List<Rapport>, TypeRapport>((ref, type) {
+final rapportsByTypeProvider =
+    Provider.family<List<Rapport>, TypeRapport>((ref, type) {
   return ref.watch(rapportProvider).maybeWhen(
-    data: (rapports) => rapports.where((r) => r.type == type).toList(),
-    orElse: () => [],
-  );
+        data: (rapports) => rapports.where((r) => r.type == type).toList(),
+        orElse: () => [],
+      );
 });
 
-final rapportsByAdherentProvider = Provider.family<List<Rapport>, String>((ref, adherentId) {
+final rapportsByAdherentProvider =
+    Provider.family<List<Rapport>, String>((ref, adherentId) {
   return ref.watch(rapportProvider).maybeWhen(
-    data: (rapports) => rapports.where((r) => r.adherentId == adherentId).toList(),
-    orElse: () => [],
-  );
+        data: (rapports) =>
+            rapports.where((r) => r.adherentId == adherentId).toList(),
+        orElse: () => [],
+      );
 });

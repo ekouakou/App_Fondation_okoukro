@@ -20,8 +20,30 @@ import '../services/calcul_service.dart';
 import '../utils/constants.dart';
 import '../widgets/loading_widget.dart';
 import '../widgets/empty_state_widget.dart';
-import '../widgets/custom_sliver_app_bar.dart';
 import '../widgets/components/year_selector_pill.dart';
+import '../widgets/rounded_content_scaffold.dart';
+import '../providers/rapports_ui_provider.dart';
+
+/// Ouvre le dialogue de filtre des rapports. Public pour pouvoir être
+/// déclenché depuis l'AppBar globale (voir main.dart), qui héberge désormais
+/// les actions de cet écran.
+void showRapportsFilterDialog(BuildContext context, WidgetRef ref) {
+  showDialog(
+    context: context,
+    builder: (context) => FilterDialog(
+      typeFiltre: ref.read(rapportsTypeFiltreProvider),
+      adherentFiltre: ref.read(rapportsAdherentFiltreProvider),
+      dateDebutFiltre: ref.read(rapportsDateDebutFiltreProvider),
+      dateFinFiltre: ref.read(rapportsDateFinFiltreProvider),
+      onApply: (type, adherent, dateDebut, dateFin) {
+        ref.read(rapportsTypeFiltreProvider.notifier).state = type;
+        ref.read(rapportsAdherentFiltreProvider.notifier).state = adherent;
+        ref.read(rapportsDateDebutFiltreProvider.notifier).state = dateDebut;
+        ref.read(rapportsDateFinFiltreProvider.notifier).state = dateFin;
+      },
+    ),
+  );
+}
 
 class RapportsScreen extends ConsumerStatefulWidget {
   @override
@@ -31,14 +53,6 @@ class RapportsScreen extends ConsumerStatefulWidget {
 class _RapportsScreenState extends ConsumerState<RapportsScreen> {
   int anneeSelectionnee = DateTime.now().year;
   String _typeRapport = 'global';
-  TypeRapport? _typeFiltre;
-  String? _adherentFiltre;
-  DateTime? _dateDebutFiltre;
-  DateTime? _dateFinFiltre;
-  String _searchQuery = '';
-  final TextEditingController _searchController = TextEditingController();
-  bool _useAdvancedMode = true;
-  bool _isSearching = false;
 
   @override
   void initState() {
@@ -50,123 +64,32 @@ class _RapportsScreenState extends ConsumerState<RapportsScreen> {
   }
 
   @override
-  void dispose() {
-    _searchController.dispose();
-    super.dispose();
-  }
-
-  void _startSearch() {
-    setState(() {
-      _isSearching = true;
-    });
-  }
-
-  void _clearSearch() {
-    _searchController.clear();
-    setState(() {
-      _searchQuery = '';
-    });
-  }
-
-  void _stopSearch() {
-    _searchController.clear();
-    setState(() {
-      _searchQuery = '';
-      _isSearching = false;
-    });
-  }
-
-  @override
   Widget build(BuildContext context) {
     final adherentsAsync = ref.watch(adherentProvider);
     final cotisationsAsync = ref.watch(cotisationProvider);
     final paiementsAsync = ref.watch(paiementProvider);
     final beneficesAsync = ref.watch(beneficeProvider);
     final rapportsAsync = ref.watch(rapportProvider);
-    final showSearchField = _useAdvancedMode && _isSearching;
+    final useAdvancedMode = ref.watch(rapportsAdvancedModeProvider);
     final canWrite = provider.Provider.of<AuthService>(context).canWrite;
 
-    return Scaffold(
-      appBar: CustomSliverAppBar(
-        title: 'Rapports',
-        titleWidget: showSearchField
-            ? AppBarSearchField(
-                controller: _searchController,
-                hintText: 'Rechercher un rapport...',
-                onChanged: (value) => setState(() => _searchQuery = value),
-              )
-            : null,
-        isSliver: false,
-        leading: showSearchField
-            ? IconButton(
-                icon: const Icon(Icons.arrow_back),
-                tooltip: 'Fermer la recherche',
-                onPressed: _stopSearch,
-              )
-            : null,
-        actions: showSearchField
-            ? [
-                if (_searchQuery.isNotEmpty)
-                  IconButton(
-                    icon: const Icon(Icons.clear),
-                    tooltip: 'Effacer',
-                    onPressed: _clearSearch,
-                  )
-                else
-                  IconButton(
-                    icon: const Icon(Icons.close),
-                    tooltip: 'Fermer',
-                    onPressed: _stopSearch,
-                  ),
-              ]
-            : [
-                if (_useAdvancedMode)
-                  IconButton(
-                    icon: const Icon(Icons.search),
-                    tooltip: 'Rechercher',
-                    onPressed: _startSearch,
-                  ),
-                IconButton(
-                  icon: Icon(_useAdvancedMode ? Icons.view_list : Icons.dashboard),
-                  onPressed: () {
-                    setState(() {
-                      _useAdvancedMode = !_useAdvancedMode;
-                      if (!_useAdvancedMode) {
-                        _isSearching = false;
-                        _searchController.clear();
-                        _searchQuery = '';
-                      }
-                    });
-                  },
-                  tooltip: _useAdvancedMode ? 'Mode simple' : 'Mode avancé',
-                ),
-                if (_useAdvancedMode) ...[
-                  IconButton(
-                    icon: const Icon(Icons.filter_list),
-                    onPressed: _showFilterDialog,
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.refresh),
-                    onPressed: () =>
-                        ref.read(rapportProvider.notifier).loadRapports(),
-                  ),
-                ],
-              ],
-      ),
-      body: _useAdvancedMode
+    return RoundedContentScaffold(
+      body: useAdvancedMode
           ? _buildAdvancedMode(rapportsAsync, adherentsAsync)
           : _buildSimpleMode(
               adherentsAsync, cotisationsAsync, paiementsAsync, beneficesAsync),
-      floatingActionButton: (_useAdvancedMode && !canWrite)
+      floatingActionButton: (useAdvancedMode && !canWrite)
           ? null
           : FloatingActionButton(
-              onPressed: _useAdvancedMode
+              heroTag: 'rapports_fab',
+              onPressed: useAdvancedMode
                   ? () => _showGenerateRapportDialog()
                   : () => _exporterRapport(context),
               elevation: 0,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-              child: Icon(_useAdvancedMode ? Icons.add_chart : Icons.download),
-              tooltip: _useAdvancedMode ? 'Générer un rapport' : 'Exporter',
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16)),
+              child: Icon(useAdvancedMode ? Icons.add_chart : Icons.download),
+              tooltip: useAdvancedMode ? 'Générer un rapport' : 'Exporter',
             ),
     );
   }
@@ -276,10 +199,15 @@ class _RapportsScreenState extends ConsumerState<RapportsScreen> {
   }
 
   Widget _buildFiltersChips() {
-    if (_typeFiltre == null &&
-        _adherentFiltre == null &&
-        _dateDebutFiltre == null &&
-        _dateFinFiltre == null) {
+    final typeFiltre = ref.watch(rapportsTypeFiltreProvider);
+    final adherentFiltre = ref.watch(rapportsAdherentFiltreProvider);
+    final dateDebutFiltre = ref.watch(rapportsDateDebutFiltreProvider);
+    final dateFinFiltre = ref.watch(rapportsDateFinFiltreProvider);
+
+    if (typeFiltre == null &&
+        adherentFiltre == null &&
+        dateDebutFiltre == null &&
+        dateFinFiltre == null) {
       return SizedBox.shrink();
     }
 
@@ -288,24 +216,27 @@ class _RapportsScreenState extends ConsumerState<RapportsScreen> {
       child: Wrap(
         spacing: 8,
         children: [
-          if (_typeFiltre != null)
+          if (typeFiltre != null)
             Chip(
-              label: Text('Type: ${_typeFiltre.toString().split('.').last}'),
-              onDeleted: () => setState(() => _typeFiltre = null),
+              label: Text('Type: ${typeFiltre.toString().split('.').last}'),
+              onDeleted: () =>
+                  ref.read(rapportsTypeFiltreProvider.notifier).state = null,
             ),
-          if (_adherentFiltre != null)
+          if (adherentFiltre != null)
             Chip(
-              label: Text('Adhérent: $_adherentFiltre'),
-              onDeleted: () => setState(() => _adherentFiltre = null),
+              label: Text('Adhérent: $adherentFiltre'),
+              onDeleted: () => ref
+                  .read(rapportsAdherentFiltreProvider.notifier)
+                  .state = null,
             ),
-          if (_dateDebutFiltre != null && _dateFinFiltre != null)
+          if (dateDebutFiltre != null && dateFinFiltre != null)
             Chip(
               label: Text(
-                  'Période: ${DateFormat('dd/MM/yyyy').format(_dateDebutFiltre!)} - ${DateFormat('dd/MM/yyyy').format(_dateFinFiltre!)}'),
-              onDeleted: () => setState(() {
-                _dateDebutFiltre = null;
-                _dateFinFiltre = null;
-              }),
+                  'Période: ${DateFormat('dd/MM/yyyy').format(dateDebutFiltre)} - ${DateFormat('dd/MM/yyyy').format(dateFinFiltre)}'),
+              onDeleted: () {
+                ref.read(rapportsDateDebutFiltreProvider.notifier).state = null;
+                ref.read(rapportsDateFinFiltreProvider.notifier).state = null;
+              },
             ),
         ],
       ),
@@ -313,25 +244,30 @@ class _RapportsScreenState extends ConsumerState<RapportsScreen> {
   }
 
   Widget _buildRapportsList(List<Rapport> rapports, List<Adherent> adherents) {
+    final typeFiltre = ref.watch(rapportsTypeFiltreProvider);
+    final adherentFiltre = ref.watch(rapportsAdherentFiltreProvider);
+    final dateDebutFiltre = ref.watch(rapportsDateDebutFiltreProvider);
+    final dateFinFiltre = ref.watch(rapportsDateFinFiltreProvider);
+    final searchQuery = ref.watch(rapportsSearchQueryProvider);
+
     // Filtrer les rapports
     List<Rapport> rapportsFiltres = rapports;
 
-    if (_typeFiltre != null) {
+    if (typeFiltre != null) {
       rapportsFiltres =
-          rapportsFiltres.where((r) => r.type == _typeFiltre).toList();
+          rapportsFiltres.where((r) => r.type == typeFiltre).toList();
     }
 
-    if (_adherentFiltre != null) {
-      rapportsFiltres = rapportsFiltres
-          .where((r) => r.adherentId == _adherentFiltre)
-          .toList();
+    if (adherentFiltre != null) {
+      rapportsFiltres =
+          rapportsFiltres.where((r) => r.adherentId == adherentFiltre).toList();
     }
 
-    if (_dateDebutFiltre != null && _dateFinFiltre != null) {
+    if (dateDebutFiltre != null && dateFinFiltre != null) {
       rapportsFiltres = rapportsFiltres.where((r) {
         return r.dateDebut
-                .isAfter(_dateDebutFiltre!.subtract(Duration(days: 1))) &&
-            r.dateFin.isBefore(_dateFinFiltre!.add(Duration(days: 1)));
+                .isAfter(dateDebutFiltre.subtract(Duration(days: 1))) &&
+            r.dateFin.isBefore(dateFinFiltre.add(Duration(days: 1)));
       }).toList();
     } else {
       rapportsFiltres = rapportsFiltres.where((r) {
@@ -340,8 +276,8 @@ class _RapportsScreenState extends ConsumerState<RapportsScreen> {
       }).toList();
     }
 
-    if (_searchQuery.isNotEmpty) {
-      final lowerQuery = _searchQuery.toLowerCase();
+    if (searchQuery.isNotEmpty) {
+      final lowerQuery = searchQuery.toLowerCase();
       rapportsFiltres = rapportsFiltres.where((rapport) {
         return rapport.titre.toLowerCase().contains(lowerQuery) ||
             rapport.description.toLowerCase().contains(lowerQuery) ||
@@ -354,19 +290,20 @@ class _RapportsScreenState extends ConsumerState<RapportsScreen> {
       return EmptyStateWidget(
         icon: Icons.assessment,
         title: 'Aucun rapport trouvé',
-        subtitle: _searchQuery.isNotEmpty ||
-                _typeFiltre != null ||
-                _adherentFiltre != null
+        subtitle: searchQuery.isNotEmpty ||
+                typeFiltre != null ||
+                adherentFiltre != null
             ? 'Aucun rapport ne correspond à vos critères de recherche'
             : (canWrite
                 ? 'Commencez par générer votre premier rapport'
                 : 'Aucun rapport disponible pour $anneeSelectionnee'),
         action: canWrite
             ? FloatingActionButton(
+                heroTag: 'rapports_empty_fab',
                 onPressed: _showGenerateRapportDialog,
                 elevation: 0,
-                shape:
-                    RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16)),
                 child: Icon(Icons.add_chart),
               )
             : null,
@@ -560,26 +497,6 @@ class _RapportsScreenState extends ConsumerState<RapportsScreen> {
         _showDeleteConfirmation(rapport);
         break;
     }
-  }
-
-  void _showFilterDialog() {
-    showDialog(
-      context: context,
-      builder: (context) => FilterDialog(
-        typeFiltre: _typeFiltre,
-        adherentFiltre: _adherentFiltre,
-        dateDebutFiltre: _dateDebutFiltre,
-        dateFinFiltre: _dateFinFiltre,
-        onApply: (type, adherent, dateDebut, dateFin) {
-          setState(() {
-            _typeFiltre = type;
-            _adherentFiltre = adherent;
-            _dateDebutFiltre = dateDebut;
-            _dateFinFiltre = dateFin;
-          });
-        },
-      ),
-    );
   }
 
   void _showGenerateRapportDialog() {

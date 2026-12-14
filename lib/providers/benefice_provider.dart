@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/benefice.dart';
 import '../services/firebase_service.dart';
 import '../services/calcul_service.dart';
+import '../services/audit_service.dart';
 import 'adherent_provider.dart';
 import 'cotisation_provider.dart';
 
@@ -24,6 +25,8 @@ class BeneficeNotifier extends StateNotifier<AsyncValue<List<Benefice>>> {
   Future<void> addBenefice(Benefice benefice) async {
     try {
       await FirebaseService.insertBenefice(benefice);
+      await AuditService.log('Création d\'un bénéfice',
+          cible: '${benefice.annee} · ${benefice.montantTotal} FCFA');
       final courants = state.value;
       if (courants == null) {
         await loadBenefices();
@@ -40,6 +43,8 @@ class BeneficeNotifier extends StateNotifier<AsyncValue<List<Benefice>>> {
   Future<void> updateBenefice(Benefice benefice) async {
     try {
       await FirebaseService.updateBenefice(benefice);
+      await AuditService.log('Modification d\'un bénéfice',
+          cible: '${benefice.annee} · ${benefice.montantTotal} FCFA');
       final courants = state.value;
       if (courants == null) {
         await loadBenefices();
@@ -53,11 +58,12 @@ class BeneficeNotifier extends StateNotifier<AsyncValue<List<Benefice>>> {
     }
   }
 
-  Future<void> distribuerBenefice(Benefice benefice, int anneeDebut, int anneeFin) async {
+  Future<void> distribuerBenefice(
+      Benefice benefice, int anneeDebut, int anneeFin) async {
     try {
       final adherents = await FirebaseService.getAllAdherents();
       final cotisations = await FirebaseService.getAllCotisations();
-      
+
       final parts = CalculService.calculerPartsBenefices(
         adherents.where((a) => a.estActif).toList(),
         cotisations,
@@ -67,6 +73,8 @@ class BeneficeNotifier extends StateNotifier<AsyncValue<List<Benefice>>> {
       );
 
       await FirebaseService.insertPartsBenefices(benefice.id, parts);
+      await AuditService.log('Distribution d\'un bénéfice',
+          cible: '${benefice.annee} · ${parts.length} bénéficiaire(s)');
 
       final beneficeMaj = benefice.copyWith(
         estDistribue: true,
@@ -99,7 +107,8 @@ class BeneficeNotifier extends StateNotifier<AsyncValue<List<Benefice>>> {
   Map<int, int> getTotalBeneficesParAnnee() {
     final Map<int, int> totaux = {};
     for (var benefice in state.value ?? []) {
-      totaux[benefice.annee] = (totaux[benefice.annee] ?? 0) + benefice.montantTotal as int;
+      totaux[benefice.annee] =
+          (totaux[benefice.annee] ?? 0) + benefice.montantTotal as int;
     }
     return totaux;
   }
@@ -112,18 +121,22 @@ class BeneficeNotifier extends StateNotifier<AsyncValue<List<Benefice>>> {
     }
   }
 
-  Future<Map<String, dynamic>> getStatistiquesDistribution(String beneficeId) async {
+  Future<Map<String, dynamic>> getStatistiquesDistribution(
+      String beneficeId) async {
     try {
       final parts = await getPartsBenefice(beneficeId);
       final benefice = state.value?.firstWhere((b) => b.id == beneficeId);
-      
+
       if (benefice == null) return {};
-      
+
       return {
         'montantTotal': benefice.montantTotal,
-        'montantDistribue': parts.fold(0, (sum, part) => sum + part.montantPart),
+        'montantDistribue':
+            parts.fold(0, (sum, part) => sum + part.montantPart),
         'nombreBeneficiaires': parts.length,
-        'partMoyenne': parts.isNotEmpty ? (benefice.montantTotal / parts.length).round() : 0,
+        'partMoyenne': parts.isNotEmpty
+            ? (benefice.montantTotal / parts.length).round()
+            : 0,
         'dateDistribution': benefice.dateDistribution,
       };
     } catch (error) {
@@ -132,27 +145,29 @@ class BeneficeNotifier extends StateNotifier<AsyncValue<List<Benefice>>> {
   }
 }
 
-final beneficeProvider = StateNotifierProvider<BeneficeNotifier, AsyncValue<List<Benefice>>>((ref) {
+final beneficeProvider =
+    StateNotifierProvider<BeneficeNotifier, AsyncValue<List<Benefice>>>((ref) {
   return BeneficeNotifier();
 });
 
 final beneficesAnneeProvider = Provider.family<int, int>((ref, annee) {
   return ref.watch(beneficeProvider).maybeWhen(
-    data: (benefices) => benefices
-        .where((b) => b.annee == annee)
-        .fold(0, (sum, b) => sum + b.montantTotal),
-    orElse: () => 0,
-  );
+        data: (benefices) => benefices
+            .where((b) => b.annee == annee)
+            .fold(0, (sum, b) => sum + b.montantTotal),
+        orElse: () => 0,
+      );
 });
 
 final beneficesNonDistribuesProvider = Provider<List<Benefice>>((ref) {
   return ref.watch(beneficeProvider).maybeWhen(
-    data: (benefices) => benefices.where((b) => !b.estDistribue).toList(),
-    orElse: () => [],
-  );
+        data: (benefices) => benefices.where((b) => !b.estDistribue).toList(),
+        orElse: () => [],
+      );
 });
 
-final partsBeneficeProvider = Provider.family<Future<List<PartBenefice>>, String>((ref, beneficeId) {
+final partsBeneficeProvider =
+    Provider.family<Future<List<PartBenefice>>, String>((ref, beneficeId) {
   final notifier = ref.read(beneficeProvider.notifier);
   return notifier.getPartsBenefice(beneficeId);
 });

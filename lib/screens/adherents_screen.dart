@@ -11,12 +11,14 @@ import '../providers/paiement_provider.dart';
 import '../providers/cotisation_provider.dart';
 import '../providers/search_provider.dart';
 import '../services/auth_service.dart';
+import '../services/audit_service.dart';
 import '../services/theme_service.dart';
 import '../config/app_colors.dart';
 import 'dart:math' as math;
 import '../utils/constants.dart';
 import '../widgets/loading_widget.dart';
 import '../widgets/empty_state_widget.dart';
+import '../widgets/rounded_content_scaffold.dart';
 import '../widgets/custom_tab_bar.dart';
 import 'cotisations_screen.dart';
 import '../widgets/bottom_sheets/reusable_bottom_sheet.dart';
@@ -94,8 +96,7 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
     final adherentsAsync = ref.watch(adherentProvider);
     final canWrite = provider.Provider.of<AuthService>(context).canWrite;
 
-    return Scaffold(
-      backgroundColor: AppColors.getPureBackground(ThemeService().isDarkMode),
+    return RoundedContentScaffold(
       body: SafeArea(
         child: Column(
           children: [
@@ -184,6 +185,7 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
                 boxShadow: AppDimensions.getBottomSheetShadow(context),
               ),
               child: FloatingActionButton.extended(
+                heroTag: 'adherents_fab',
                 onPressed: _showAddAdherentDialog,
                 icon: Container(
                   padding: const EdgeInsets.all(8),
@@ -430,6 +432,7 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
             : 'Essayez une autre recherche',
         action: canWrite && searchQuery.isEmpty && _tabController.index != 2
             ? FloatingActionButton(
+                heroTag: 'adherents_empty_fab',
                 onPressed: _showAddAdherentDialog,
                 elevation: 0,
                 shape: RoundedRectangleBorder(
@@ -871,6 +874,11 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
   void _toggleAdherentStatus(Adherent adherent) {
     final updatedAdherent = adherent.copyWith(estActif: !adherent.estActif);
     ref.read(adherentProvider.notifier).updateAdherent(updatedAdherent);
+    AuditService.log(
+        adherent.estActif
+            ? 'Désactivation d\'un adhérent'
+            : 'Activation d\'un adhérent',
+        cible: adherent.nomComplet);
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -1641,7 +1649,12 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
     final isDarkMode = _themeService.isDarkMode;
 
     return Scaffold(
-      backgroundColor: AppColors.getPureBackground(isDarkMode),
+      // Bleu (et non blanc) : les coins arrondis du haut de la carte blanche
+      // ci-dessous dévoilent ce fond dans leurs petites encoches
+      // transparentes — sans ça, fond et carte étant de la même couleur,
+      // l'arrondi ne se voyait pas. primaryDark (et non primary) pour
+      // correspondre exactement au bas du dégradé vertical de l'AppBar.
+      backgroundColor: AppColors.primaryDark,
       body: CustomScrollView(
         slivers: [
           _buildSliverAppBar(isDarkMode),
@@ -1653,11 +1666,19 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
                   opacity: _fadeAnimation,
                   child: SlideTransition(
                     position: _slideAnimation,
-                    child: Column(
-                      children: [
-                        _buildSummaryCards(isDarkMode),
-                        _buildTabBarSection(),
-                      ],
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: AppColors.getPureBackground(isDarkMode),
+                        borderRadius: const BorderRadius.vertical(
+                          top: Radius.circular(28),
+                        ),
+                      ),
+                      child: Column(
+                        children: [
+                          const SizedBox(height: 18),
+                          _buildTabBarSection(),
+                        ],
+                      ),
                     ),
                   ),
                 );
@@ -1695,15 +1716,21 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
   }
 
   Widget _buildTabBarView() {
+    final isDarkMode = _themeService.isDarkMode;
     return SliverFillRemaining(
-      child: TabBarView(
-        controller: _tabController,
-        children: [
-          _buildInformationsTab(),
-          _buildCotisationsTab(),
-          _buildPaiementsTab(),
-          _buildHistoriqueTab(),
-        ],
+      // Fond explicite : le Scaffold est bleu (pour l'encoche arrondie de la
+      // carte au-dessus), donc cette zone doit rester blanche par elle-même.
+      child: Container(
+        color: AppColors.getPureBackground(isDarkMode),
+        child: TabBarView(
+          controller: _tabController,
+          children: [
+            _buildInformationsTab(),
+            _buildCotisationsTab(),
+            _buildPaiementsTab(),
+            _buildHistoriqueTab(),
+          ],
+        ),
       ),
     );
   }
@@ -2816,22 +2843,112 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
   }
 
   Widget _buildSliverAppBar(bool isDarkMode) {
+    final adherent = widget.adherent;
+    final initiales =
+        '${adherent.nom.isNotEmpty ? adherent.nom[0] : ''}${adherent.prenom.isNotEmpty ? adherent.prenom[0] : ''}'
+            .toUpperCase();
+
     return CustomSliverAppBar(
-      title: widget.adherent.nomComplet,
+      // Nom, statut et téléphone dans la barre elle-même (titleWidget) :
+      // toujours visible, y compris une fois la barre réduite — plus de
+      // bloc séparé plus bas qui laissait un grand vide bleu au-dessus.
+      title: '',
+      titleWidget: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          CircleAvatar(
+            radius: 18,
+            backgroundColor: Colors.white.withOpacity(0.2),
+            child: Text(
+              initiales,
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+                fontSize: 13,
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Flexible(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  adherent.nomComplet,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 15,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 7, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: (adherent.estActif
+                                ? AppColors.success
+                                : AppColors.error)
+                            .withOpacity(0.9),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        adherent.estActif ? 'Actif' : 'Inactif',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    if (adherent.telephone.trim().isNotEmpty) ...[
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          adherent.telephone,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: Colors.white.withOpacity(0.85),
+                            fontSize: 11,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
       isSliver: true,
-      expandedHeight: 50,
+      expandedHeight: 220,
       floating: false,
       pinned: true,
-      backgroundColor: AppColors.getPureAppBarBackground(isDarkMode),
       surfaceTintColor: Colors.transparent,
-      flexibleSpace: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: isDarkMode
-                ? [AppColors.pureBlack, AppColors.pureBlack]
-                : [AppColors.primary.withOpacity(0.05), Colors.transparent],
+      useDynamicBackground: true,
+      // Même dégradé que useDynamicBackground, avec les statistiques de
+      // l'adhérent en bas de la zone étendue : continuité visuelle totale
+      // de l'AppBar jusqu'au bas de cette zone colorée, sans coupure entre
+      // barre et contenu.
+      flexibleSpace: FlexibleSpaceBar(
+        background: Container(
+          decoration: BoxDecoration(gradient: AppColors.primaryGradient),
+          child: SafeArea(
+            child: Align(
+              alignment: Alignment.bottomCenter,
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: _buildSummaryCards(isDarkMode),
+              ),
+            ),
           ),
         ),
       ),
@@ -2963,13 +3080,20 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
         final paiementsAsync = ref.watch(paiementProvider);
 
         return cotisationsAsync.when(
-          loading: () => Container(
-            margin: const EdgeInsets.symmetric(horizontal: 16),
-            child: const Center(child: CircularProgressIndicator()),
+          loading: () => const SizedBox(
+            height: 136,
+            child: Center(
+              child: CircularProgressIndicator(color: Colors.white),
+            ),
           ),
-          error: (_, __) => Container(
-            margin: const EdgeInsets.symmetric(horizontal: 16),
-            child: const Center(child: Text('Erreur de chargement')),
+          error: (_, __) => const SizedBox(
+            height: 136,
+            child: Center(
+              child: Text(
+                'Erreur de chargement',
+                style: TextStyle(color: Colors.white),
+              ),
+            ),
           ),
           data: (cotisations) {
             // Calculer les vraies statistiques
@@ -3016,82 +3140,73 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
             //   }
             // }
 
-            return Container(
-              margin: const EdgeInsets.symmetric(horizontal: 16),
-              child: Column(
-                children: [
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _buildSummaryCard(
-                          title: 'Cotisations Total',
-                          value:
-                              '${NumberFormat.currency(locale: 'fr_FR', symbol: '').format(totalCotisations)} FCFA',
-                          subtitle:
-                              '${adherentCotisations.length} cotisation(s)',
-                          progress: totalCotisations > 0
-                              ? (totalPaye / totalCotisations).clamp(0.0, 1.0)
-                              : 0.0,
-                          color: AppColors.success,
-                          icon: Icons.receipt_long_rounded,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: _buildSummaryCard(
-                          title: 'Taux Participation',
-                          value: '${tauxParticipation.toStringAsFixed(1)}%',
-                          subtitle: totalCotisations > 0
-                              ? '${NumberFormat.currency(locale: 'fr_FR', symbol: '').format(totalPaye)} FCFA réglés'
-                              : 'Aucune cotisation',
-                          progress: (tauxParticipation / 100).clamp(0.0, 1.0),
-                          color: tauxParticipation >= 100
-                              ? AppColors.success
-                              : tauxParticipation >= 50
-                                  ? AppColors.warning
-                                  : AppColors.error,
-                          icon: Icons.donut_large_rounded,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _buildSummaryCard(
-                          title: 'Contribution Bénéfice',
-                          value: '${contributionBenefice.toStringAsFixed(1)}%',
-                          subtitle: 'Sur bénéfice association',
-                          progress: (contributionBenefice / 20).clamp(0.0, 1.0),
-                          color: contributionBenefice >= 10
-                              ? AppColors.success
-                              : contributionBenefice >= 5
-                                  ? AppColors.warning
-                                  : AppColors.secondary,
-                          icon: Icons.trending_up_rounded,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: _buildSummaryCard(
-                          title: 'Part Budget Total',
-                          value: '${partBudgetTotal.toStringAsFixed(1)}%',
-                          subtitle: 'Budget global assos.',
-                          progress: (partBudgetTotal / 20).clamp(0.0, 1.0),
-                          color: partBudgetTotal >= 5
-                              ? AppColors.primary
-                              : partBudgetTotal >= 2
-                                  ? AppColors.warning
-                                  : AppColors.secondary,
-                          icon: Icons.pie_chart_outline_rounded,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                ],
+            final cards = [
+              _buildSummaryCard(
+                title: 'Cotisations Total',
+                value:
+                    '${NumberFormat.currency(locale: 'fr_FR', symbol: '').format(totalCotisations)} FCFA',
+                subtitle: '${adherentCotisations.length} cotisation(s)',
+                progress: totalCotisations > 0
+                    ? (totalPaye / totalCotisations).clamp(0.0, 1.0)
+                    : 0.0,
+                color: AppColors.success,
+                icon: Icons.receipt_long_rounded,
+                onGradient: true,
+              ),
+              _buildSummaryCard(
+                title: 'Taux Participation',
+                value: '${tauxParticipation.toStringAsFixed(1)}%',
+                subtitle: totalCotisations > 0
+                    ? '${NumberFormat.currency(locale: 'fr_FR', symbol: '').format(totalPaye)} FCFA réglés'
+                    : 'Aucune cotisation',
+                progress: (tauxParticipation / 100).clamp(0.0, 1.0),
+                color: tauxParticipation >= 100
+                    ? AppColors.success
+                    : tauxParticipation >= 50
+                        ? AppColors.warning
+                        : AppColors.error,
+                icon: Icons.donut_large_rounded,
+                onGradient: true,
+              ),
+              _buildSummaryCard(
+                title: 'Contribution Bénéfice',
+                value: '${contributionBenefice.toStringAsFixed(1)}%',
+                subtitle: 'Sur bénéfice association',
+                progress: (contributionBenefice / 20).clamp(0.0, 1.0),
+                color: contributionBenefice >= 10
+                    ? AppColors.success
+                    : contributionBenefice >= 5
+                        ? AppColors.warning
+                        : AppColors.secondary,
+                icon: Icons.trending_up_rounded,
+                onGradient: true,
+              ),
+              _buildSummaryCard(
+                title: 'Part Budget Total',
+                value: '${partBudgetTotal.toStringAsFixed(1)}%',
+                subtitle: 'Budget global assos.',
+                progress: (partBudgetTotal / 20).clamp(0.0, 1.0),
+                color: partBudgetTotal >= 5
+                    ? AppColors.primary
+                    : partBudgetTotal >= 2
+                        ? AppColors.warning
+                        : AppColors.secondary,
+                icon: Icons.pie_chart_outline_rounded,
+                onGradient: true,
+              ),
+            ];
+
+            return SizedBox(
+              height: 136,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                itemCount: cards.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 10),
+                itemBuilder: (context, index) => SizedBox(
+                  width: 168,
+                  child: cards[index],
+                ),
               ),
             );
           },
@@ -3107,11 +3222,23 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
     required double progress,
     required Color color,
     required IconData icon,
+    bool onGradient = false,
   }) {
     final isDarkMode = _themeService.isDarkMode;
-    final cardBg = AppColors.getSurfaceColor(isDarkMode);
-    final borderColor =
-        isDarkMode ? AppColors.white.withOpacity(0.08) : AppColors.grey200;
+    final cardBg = onGradient
+        ? Colors.white.withOpacity(0.14)
+        : AppColors.getSurfaceColor(isDarkMode);
+    final borderColor = onGradient
+        ? Colors.white.withOpacity(0.28)
+        : (isDarkMode ? AppColors.white.withOpacity(0.08) : AppColors.grey200);
+    final primaryTextColor =
+        onGradient ? Colors.white : AppColors.getTextColor(isDarkMode);
+    final secondaryTextColor = onGradient
+        ? Colors.white
+        : AppColors.getTextColor(isDarkMode, type: TextType.secondary);
+    final tertiaryTextColor = onGradient
+        ? Colors.white
+        : AppColors.getTextColor(isDarkMode, type: TextType.tertiary);
 
     return Container(
       padding: const EdgeInsets.all(12),
@@ -3122,13 +3249,15 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
           color: borderColor,
           width: 1.0,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(isDarkMode ? 0.3 : 0.03),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        boxShadow: onGradient
+            ? null
+            : [
+                BoxShadow(
+                  color: Colors.black.withOpacity(isDarkMode ? 0.3 : 0.03),
+                  blurRadius: 10,
+                  offset: const Offset(0, 4),
+                ),
+              ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -3138,16 +3267,17 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
               Container(
                 padding: const EdgeInsets.all(7),
                 decoration: BoxDecoration(
-                  color: color.withOpacity(0.12),
+                  color: color.withOpacity(onGradient ? 0.25 : 0.12),
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: Icon(icon, color: color, size: 18),
+                child: Icon(icon,
+                    color: onGradient ? Colors.white : color, size: 18),
               ),
               const Spacer(),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                 decoration: BoxDecoration(
-                  color: color.withOpacity(0.1),
+                  color: color.withOpacity(onGradient ? 0.22 : 0.1),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
@@ -3155,7 +3285,7 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
                   style: TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.bold,
-                    color: color,
+                    color: onGradient ? Colors.white : color,
                   ),
                 ),
               ),
@@ -3167,7 +3297,7 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
             style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.bold,
-              color: AppColors.getTextColor(isDarkMode),
+              color: primaryTextColor,
               letterSpacing: -0.2,
             ),
             maxLines: 1,
@@ -3178,8 +3308,7 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
             title,
             style: TextStyle(
               fontSize: 11,
-              color:
-                  AppColors.getTextColor(isDarkMode, type: TextType.secondary),
+              color: secondaryTextColor,
               fontWeight: FontWeight.w600,
             ),
             maxLines: 1,
@@ -3191,7 +3320,7 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
             child: LinearProgressIndicator(
               value: progress,
               minHeight: 4,
-              backgroundColor: color.withOpacity(0.12),
+              backgroundColor: color.withOpacity(onGradient ? 0.25 : 0.12),
               valueColor: AlwaysStoppedAnimation<Color>(color),
             ),
           ),
@@ -3200,8 +3329,7 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
             subtitle,
             style: TextStyle(
               fontSize: 9.5,
-              color:
-                  AppColors.getTextColor(isDarkMode, type: TextType.tertiary),
+              color: tertiaryTextColor,
               fontWeight: FontWeight.w500,
             ),
             maxLines: 1,
@@ -3239,7 +3367,7 @@ class _AdherentDetailsScreenState extends ConsumerState<AdherentDetailsScreen>
                     color: AppColors.primary.toSurface(),
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.person_outline,
                     color: AppColors.primary,
                     size: 20,

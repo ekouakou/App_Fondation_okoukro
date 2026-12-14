@@ -24,6 +24,10 @@ class ScrollToTopFab extends StatefulWidget {
 
 class _ScrollToTopFabState extends State<ScrollToTopFab> {
   bool _showFab = false;
+  // Tag unique par instance : plusieurs FAB sans heroTag explicite partagent
+  // sinon le même tag par défaut, ce qui plante toute transition de page
+  // tant que deux d'entre eux sont montés en même temps.
+  final Object _heroTag = UniqueKey();
 
   @override
   void initState() {
@@ -52,11 +56,14 @@ class _ScrollToTopFabState extends State<ScrollToTopFab> {
         }
       } else {
         final maxScroll = widget.scrollController.position.maxScrollExtent;
-        if (widget.scrollController.offset < maxScroll - widget.showOffset && !_showFab) {
+        if (widget.scrollController.offset < maxScroll - widget.showOffset &&
+            !_showFab) {
           setState(() {
             _showFab = true;
           });
-        } else if (widget.scrollController.offset >= maxScroll - widget.showOffset && _showFab) {
+        } else if (widget.scrollController.offset >=
+                maxScroll - widget.showOffset &&
+            _showFab) {
           setState(() {
             _showFab = false;
           });
@@ -67,7 +74,9 @@ class _ScrollToTopFabState extends State<ScrollToTopFab> {
 
   void _performAction() {
     if (widget.scrollController.hasClients) {
-      final target = widget.isScrollToTop ? 0.0 : widget.scrollController.position.maxScrollExtent;
+      final target = widget.isScrollToTop
+          ? 0.0
+          : widget.scrollController.position.maxScrollExtent;
       widget.scrollController.animateTo(
         target,
         duration: const Duration(milliseconds: 500),
@@ -81,6 +90,7 @@ class _ScrollToTopFabState extends State<ScrollToTopFab> {
     final isDarkMode = Theme.of(context).brightness == Brightness.dark;
 
     Widget fab = FloatingActionButton(
+      heroTag: _heroTag,
       mini: true,
       elevation: 0,
       highlightElevation: 0,
@@ -89,13 +99,17 @@ class _ScrollToTopFabState extends State<ScrollToTopFab> {
       disabledElevation: 0,
       onPressed: _performAction,
       backgroundColor: widget.useGlassEffect
-          ? (isDarkMode ? Colors.grey[800]!.withOpacity(0.5) : Colors.white.withOpacity(0.6))
+          ? (isDarkMode
+              ? Colors.grey[800]!.withOpacity(0.5)
+              : Colors.white.withOpacity(0.6))
           : (isDarkMode ? Colors.grey[800] : Colors.white),
       foregroundColor: Theme.of(context).primaryColor,
       shape: const CircleBorder(
         side: BorderSide.none,
       ),
-      child: Icon(widget.isScrollToTop ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded),
+      child: Icon(widget.isScrollToTop
+          ? Icons.arrow_upward_rounded
+          : Icons.arrow_downward_rounded),
     );
 
     if (widget.useGlassEffect) {
