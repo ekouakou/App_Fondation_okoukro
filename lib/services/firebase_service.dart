@@ -15,10 +15,13 @@ class FirebaseService {
   static const String _collectionRapports = 'rapports';
 
   // ===== OPÉRATIONS ADHÉRENTS =====
-  
+
   static Future<String> insertAdherent(Adherent adherent) async {
     try {
-      await _firestore.collection(_collectionAdherents).doc(adherent.id).set(adherent.toFirebaseMap());
+      await _firestore
+          .collection(_collectionAdherents)
+          .doc(adherent.id)
+          .set(adherent.toFirebaseMap());
       return adherent.id;
     } catch (e) {
       throw Exception('Erreur lors de l\'ajout de l\'adhérent: $e');
@@ -32,9 +35,10 @@ class FirebaseService {
           .orderBy('nom')
           .orderBy('prenom')
           .get();
-      
+
       return snapshot.docs
-          .map((doc) => Adherent.fromFirebaseMap(doc.data() as Map<String, dynamic>, doc.id))
+          .map((doc) => Adherent.fromFirebaseMap(
+              doc.data() as Map<String, dynamic>, doc.id))
           .toList();
     } catch (e) {
       throw Exception('Erreur lors de la récupération des adhérents: $e');
@@ -43,10 +47,12 @@ class FirebaseService {
 
   static Future<Adherent?> getAdherentById(String id) async {
     try {
-      DocumentSnapshot doc = await _firestore.collection(_collectionAdherents).doc(id).get();
-      
+      DocumentSnapshot doc =
+          await _firestore.collection(_collectionAdherents).doc(id).get();
+
       if (doc.exists) {
-        return Adherent.fromFirebaseMap(doc.data() as Map<String, dynamic>, doc.id);
+        return Adherent.fromFirebaseMap(
+            doc.data() as Map<String, dynamic>, doc.id);
       }
       return null;
     } catch (e) {
@@ -56,7 +62,10 @@ class FirebaseService {
 
   static Future<void> updateAdherent(Adherent adherent) async {
     try {
-      await _firestore.collection(_collectionAdherents).doc(adherent.id).update(adherent.toFirebaseMap());
+      await _firestore
+          .collection(_collectionAdherents)
+          .doc(adherent.id)
+          .update(adherent.toFirebaseMap());
     } catch (e) {
       throw Exception('Erreur lors de la mise à jour de l\'adhérent: $e');
     }
@@ -71,10 +80,13 @@ class FirebaseService {
   }
 
   // ===== OPÉRATIONS COTISATIONS =====
-  
+
   static Future<String> insertCotisation(Cotisation cotisation) async {
     try {
-      await _firestore.collection(_collectionCotisations).doc(cotisation.id).set(cotisation.toFirebaseMap());
+      await _firestore
+          .collection(_collectionCotisations)
+          .doc(cotisation.id)
+          .set(cotisation.toFirebaseMap());
       return cotisation.id;
     } catch (e) {
       throw Exception('Erreur lors de l\'ajout de la cotisation: $e');
@@ -87,32 +99,37 @@ class FirebaseService {
           .collection(_collectionCotisations)
           .orderBy('annee', descending: true)
           .get();
-      
+
       return snapshot.docs
-          .map((doc) => Cotisation.fromFirebaseMap(doc.data() as Map<String, dynamic>, doc.id))
+          .map((doc) => Cotisation.fromFirebaseMap(
+              doc.data() as Map<String, dynamic>, doc.id))
           .toList();
     } catch (e) {
       throw Exception('Erreur lors de la récupération des cotisations: $e');
     }
   }
 
-  static Future<List<Cotisation>> getCotisationsByAdherent(String adherentId) async {
+  static Future<List<Cotisation>> getCotisationsByAdherent(
+      String adherentId) async {
     try {
       QuerySnapshot snapshot = await _firestore
           .collection(_collectionCotisations)
           .where('adherentId', isEqualTo: adherentId)
           .orderBy('annee', descending: true)
           .get();
-      
+
       return snapshot.docs
-          .map((doc) => Cotisation.fromFirebaseMap(doc.data() as Map<String, dynamic>, doc.id))
+          .map((doc) => Cotisation.fromFirebaseMap(
+              doc.data() as Map<String, dynamic>, doc.id))
           .toList();
     } catch (e) {
-      throw Exception('Erreur lors de la récupération des cotisations de l\'adhérent: $e');
+      throw Exception(
+          'Erreur lors de la récupération des cotisations de l\'adhérent: $e');
     }
   }
 
-  static Future<Cotisation?> getCotisationByAdherentAnnee(String adherentId, int annee) async {
+  static Future<Cotisation?> getCotisationByAdherentAnnee(
+      String adherentId, int annee) async {
     try {
       QuerySnapshot snapshot = await _firestore
           .collection(_collectionCotisations)
@@ -120,10 +137,11 @@ class FirebaseService {
           .where('annee', isEqualTo: annee)
           .limit(1)
           .get();
-      
+
       if (snapshot.docs.isNotEmpty) {
         var doc = snapshot.docs.first;
-        return Cotisation.fromFirebaseMap(doc.data() as Map<String, dynamic>, doc.id);
+        return Cotisation.fromFirebaseMap(
+            doc.data() as Map<String, dynamic>, doc.id);
       }
       return null;
     } catch (e) {
@@ -133,7 +151,10 @@ class FirebaseService {
 
   static Future<void> updateCotisation(Cotisation cotisation) async {
     try {
-      await _firestore.collection(_collectionCotisations).doc(cotisation.id).update(cotisation.toFirebaseMap());
+      await _firestore
+          .collection(_collectionCotisations)
+          .doc(cotisation.id)
+          .update(cotisation.toFirebaseMap());
     } catch (e) {
       throw Exception('Erreur lors de la mise à jour de la cotisation: $e');
     }
@@ -141,17 +162,23 @@ class FirebaseService {
 
   static Future<void> deleteCotisation(String cotisationId) async {
     try {
-      await _firestore.collection(_collectionCotisations).doc(cotisationId).delete();
+      await _firestore
+          .collection(_collectionCotisations)
+          .doc(cotisationId)
+          .delete();
     } catch (e) {
       throw Exception('Erreur lors de la suppression de la cotisation: $e');
     }
   }
 
   // ===== OPÉRATIONS PAIEMENTS =====
-  
+
   static Future<String> insertPaiement(Paiement paiement) async {
     try {
-      await _firestore.collection(_collectionPaiements).doc(paiement.id).set(paiement.toFirebaseMap());
+      await _firestore
+          .collection(_collectionPaiements)
+          .doc(paiement.id)
+          .set(paiement.toFirebaseMap());
       return paiement.id;
     } catch (e) {
       throw Exception('Erreur lors de l\'ajout du paiement: $e');
@@ -164,28 +191,32 @@ class FirebaseService {
           .collection(_collectionPaiements)
           .orderBy('datePaiement', descending: true)
           .get();
-      
+
       return snapshot.docs
-          .map((doc) => Paiement.fromFirebaseMap(doc.data() as Map<String, dynamic>, doc.id))
+          .map((doc) => Paiement.fromFirebaseMap(
+              doc.data() as Map<String, dynamic>, doc.id))
           .toList();
     } catch (e) {
       throw Exception('Erreur lors de la récupération des paiements: $e');
     }
   }
 
-  static Future<List<Paiement>> getPaiementsByAdherent(String adherentId) async {
+  static Future<List<Paiement>> getPaiementsByAdherent(
+      String adherentId) async {
     try {
       QuerySnapshot snapshot = await _firestore
           .collection(_collectionPaiements)
           .where('adherentId', isEqualTo: adherentId)
           .orderBy('datePaiement', descending: true)
           .get();
-      
+
       return snapshot.docs
-          .map((doc) => Paiement.fromFirebaseMap(doc.data() as Map<String, dynamic>, doc.id))
+          .map((doc) => Paiement.fromFirebaseMap(
+              doc.data() as Map<String, dynamic>, doc.id))
           .toList();
     } catch (e) {
-      throw Exception('Erreur lors de la récupération des paiements de l\'adhérent: $e');
+      throw Exception(
+          'Erreur lors de la récupération des paiements de l\'adhérent: $e');
     }
   }
 
@@ -196,20 +227,25 @@ class FirebaseService {
           .where('annee', isEqualTo: annee)
           .orderBy('datePaiement', descending: true)
           .get();
-      
+
       return snapshot.docs
-          .map((doc) => Paiement.fromFirebaseMap(doc.data() as Map<String, dynamic>, doc.id))
+          .map((doc) => Paiement.fromFirebaseMap(
+              doc.data() as Map<String, dynamic>, doc.id))
           .toList();
     } catch (e) {
-      throw Exception('Erreur lors de la récupération des paiements de l\'année: $e');
+      throw Exception(
+          'Erreur lors de la récupération des paiements de l\'année: $e');
     }
   }
 
   // ===== OPÉRATIONS BÉNÉFICES =====
-  
+
   static Future<String> insertBenefice(Benefice benefice) async {
     try {
-      await _firestore.collection(_collectionBenefices).doc(benefice.id).set(benefice.toFirebaseMap());
+      await _firestore
+          .collection(_collectionBenefices)
+          .doc(benefice.id)
+          .set(benefice.toFirebaseMap());
       return benefice.id;
     } catch (e) {
       throw Exception('Erreur lors de l\'ajout du bénéfice: $e');
@@ -222,9 +258,10 @@ class FirebaseService {
           .collection(_collectionBenefices)
           .orderBy('annee', descending: true)
           .get();
-      
+
       return snapshot.docs
-          .map((doc) => Benefice.fromFirebaseMap(doc.data() as Map<String, dynamic>, doc.id))
+          .map((doc) => Benefice.fromFirebaseMap(
+              doc.data() as Map<String, dynamic>, doc.id))
           .toList();
     } catch (e) {
       throw Exception('Erreur lors de la récupération des bénéfices: $e');
@@ -233,35 +270,40 @@ class FirebaseService {
 
   static Future<void> updateBenefice(Benefice benefice) async {
     try {
-      await _firestore.collection(_collectionBenefices).doc(benefice.id).update(benefice.toFirebaseMap());
+      await _firestore
+          .collection(_collectionBenefices)
+          .doc(benefice.id)
+          .update(benefice.toFirebaseMap());
     } catch (e) {
       throw Exception('Erreur lors de la mise à jour du bénéfice: $e');
     }
   }
 
   // ===== OPÉRATIONS PARTS BÉNÉFICES =====
-  
-  static Future<void> insertPartsBenefices(String beneficeId, List<PartBenefice> parts) async {
+
+  static Future<void> insertPartsBenefices(
+      String beneficeId, List<PartBenefice> parts) async {
     try {
       final batch = _firestore.batch();
-      
+
       for (var part in parts) {
         final docRef = _firestore
             .collection(_collectionBenefices)
             .doc(beneficeId)
             .collection('parts')
             .doc(part.adherentId);
-        
+
         batch.set(docRef, part.toFirebaseMap());
       }
-      
+
       await batch.commit();
     } catch (e) {
       throw Exception('Erreur lors de l\'ajout des parts de bénéfices: $e');
     }
   }
 
-  static Future<List<PartBenefice>> getPartsByBenefice(String beneficeId) async {
+  static Future<List<PartBenefice>> getPartsByBenefice(
+      String beneficeId) async {
     try {
       QuerySnapshot snapshot = await _firestore
           .collection(_collectionBenefices)
@@ -269,39 +311,44 @@ class FirebaseService {
           .collection('parts')
           .orderBy('montantPart', descending: true)
           .get();
-      
+
       return snapshot.docs
-          .map((doc) => PartBenefice.fromFirebaseMap(doc.data() as Map<String, dynamic>, doc.id))
+          .map((doc) => PartBenefice.fromFirebaseMap(
+              doc.data() as Map<String, dynamic>, doc.id))
           .toList();
     } catch (e) {
-      throw Exception('Erreur lors de la récupération des parts de bénéfices: $e');
+      throw Exception(
+          'Erreur lors de la récupération des parts de bénéfices: $e');
     }
   }
-  
+
   static Future<void> insertMultipleAdherents(List<Adherent> adherents) async {
     try {
       final batch = _firestore.batch();
-      
+
       for (var adherent in adherents) {
-        final docRef = _firestore.collection(_collectionAdherents).doc(adherent.id);
+        final docRef =
+            _firestore.collection(_collectionAdherents).doc(adherent.id);
         batch.set(docRef, adherent.toFirebaseMap());
       }
-      
+
       await batch.commit();
     } catch (e) {
       throw Exception('Erreur lors de l\'ajout multiple des adhérents: $e');
     }
   }
 
-  static Future<void> insertMultipleCotisations(List<Cotisation> cotisations) async {
+  static Future<void> insertMultipleCotisations(
+      List<Cotisation> cotisations) async {
     try {
       final batch = _firestore.batch();
-      
+
       for (var cotisation in cotisations) {
-        final docRef = _firestore.collection(_collectionCotisations).doc(cotisation.id);
+        final docRef =
+            _firestore.collection(_collectionCotisations).doc(cotisation.id);
         batch.set(docRef, cotisation.toFirebaseMap());
       }
-      
+
       await batch.commit();
     } catch (e) {
       throw Exception('Erreur lors de l\'ajout multiple des cotisations: $e');
@@ -330,11 +377,17 @@ class FirebaseService {
     }
   }
 
+  /// Vide intégralement les données de l'association : paiements,
+  /// cotisations, bénéfices (et leurs parts), rapports et adhérents. Utilisé
+  /// par le bouton "Tout vider" — il clamait vider "toutes les données" mais
+  /// ne touchait avant cela ni les bénéfices ni les rapports, qui
+  /// réapparaissaient donc intacts après un "nettoyage complet".
   static Future<void> clearAllFinancialData() async {
     try {
-      // Vider les collections dans l'ordre pour éviter les conflits de clés étrangères
       await clearAllPaiements();
       await clearAllCotisations();
+      await clearAllBenefices();
+      await clearAllRapports();
       await clearAllAdherents();
     } catch (e) {
       throw Exception('Erreur lors du nettoyage des données financières: $e');
@@ -352,23 +405,32 @@ class FirebaseService {
     }
   }
 
-  static Future<void> clearAllData() async {
+  /// Supprime chaque bénéfice avec sa sous-collection `parts` (supprimer le
+  /// document parent ne supprime pas ses sous-collections sur Firestore :
+  /// sans ce nettoyage préalable, les parts restaient orphelines).
+  static Future<void> clearAllBenefices() async {
     try {
-      var collections = [
-        _firestore.collection(_collectionPaiements),
-        _firestore.collection(_collectionCotisations),
-        _firestore.collection(_collectionBenefices),
-        _firestore.collection(_collectionAdherents),
-      ];
-
-      for (var collection in collections) {
-        var snapshot = await collection.get();
-        for (var doc in snapshot.docs) {
-          await doc.reference.delete();
+      var snapshot = await _firestore.collection(_collectionBenefices).get();
+      for (var doc in snapshot.docs) {
+        var parts = await doc.reference.collection('parts').get();
+        for (var part in parts.docs) {
+          await part.reference.delete();
         }
+        await doc.reference.delete();
       }
     } catch (e) {
-      throw Exception('Erreur lors du nettoyage des données: $e');
+      throw Exception('Erreur lors du nettoyage des bénéfices: $e');
+    }
+  }
+
+  static Future<void> clearAllRapports() async {
+    try {
+      var snapshot = await _firestore.collection(_collectionRapports).get();
+      for (var doc in snapshot.docs) {
+        await doc.reference.delete();
+      }
+    } catch (e) {
+      throw Exception('Erreur lors du nettoyage des rapports: $e');
     }
   }
 
@@ -380,7 +442,8 @@ class FirebaseService {
         .orderBy('prenom')
         .snapshots()
         .map((snapshot) => snapshot.docs
-            .map((doc) => Adherent.fromFirebaseMap(doc.data() as Map<String, dynamic>, doc.id))
+            .map((doc) => Adherent.fromFirebaseMap(
+                doc.data() as Map<String, dynamic>, doc.id))
             .toList());
   }
 
@@ -391,15 +454,19 @@ class FirebaseService {
         .orderBy('datePaiement', descending: true)
         .snapshots()
         .map((snapshot) => snapshot.docs
-            .map((doc) => Paiement.fromFirebaseMap(doc.data() as Map<String, dynamic>, doc.id))
+            .map((doc) => Paiement.fromFirebaseMap(
+                doc.data() as Map<String, dynamic>, doc.id))
             .toList());
   }
 
   // ===== OPÉRATIONS RAPPORTS =====
-  
+
   static Future<String> insertRapport(Rapport rapport) async {
     try {
-      await _firestore.collection(_collectionRapports).doc(rapport.id).set(rapport.toFirebaseMap());
+      await _firestore
+          .collection(_collectionRapports)
+          .doc(rapport.id)
+          .set(rapport.toFirebaseMap());
       return rapport.id;
     } catch (e) {
       throw Exception('Erreur lors de l\'ajout du rapport: $e');
@@ -414,7 +481,8 @@ class FirebaseService {
           .get();
 
       List<Rapport> rapports = snapshot.docs.map((doc) {
-        return Rapport.fromFirebaseMap(doc.data() as Map<String, dynamic>, doc.id);
+        return Rapport.fromFirebaseMap(
+            doc.data() as Map<String, dynamic>, doc.id);
       }).toList();
 
       return rapports;
@@ -425,10 +493,12 @@ class FirebaseService {
 
   static Future<Rapport?> getRapportById(String id) async {
     try {
-      DocumentSnapshot doc = await _firestore.collection(_collectionRapports).doc(id).get();
-      
+      DocumentSnapshot doc =
+          await _firestore.collection(_collectionRapports).doc(id).get();
+
       if (doc.exists) {
-        return Rapport.fromFirebaseMap(doc.data() as Map<String, dynamic>, doc.id);
+        return Rapport.fromFirebaseMap(
+            doc.data() as Map<String, dynamic>, doc.id);
       }
       return null;
     } catch (e) {
@@ -438,7 +508,10 @@ class FirebaseService {
 
   static Future<void> updateRapport(Rapport rapport) async {
     try {
-      await _firestore.collection(_collectionRapports).doc(rapport.id).update(rapport.toFirebaseMap());
+      await _firestore
+          .collection(_collectionRapports)
+          .doc(rapport.id)
+          .update(rapport.toFirebaseMap());
     } catch (e) {
       throw Exception('Erreur lors de la mise à jour du rapport: $e');
     }
@@ -459,12 +532,14 @@ class FirebaseService {
           .where('type', isEqualTo: type.index)
           .orderBy('dateGeneration', descending: true)
           .get();
-      
+
       return snapshot.docs
-          .map((doc) => Rapport.fromFirebaseMap(doc.data() as Map<String, dynamic>, doc.id))
+          .map((doc) => Rapport.fromFirebaseMap(
+              doc.data() as Map<String, dynamic>, doc.id))
           .toList();
     } catch (e) {
-      throw Exception('Erreur lors de la récupération des rapports par type: $e');
+      throw Exception(
+          'Erreur lors de la récupération des rapports par type: $e');
     }
   }
 
@@ -475,29 +550,35 @@ class FirebaseService {
           .where('adherentId', isEqualTo: adherentId)
           .orderBy('dateGeneration', descending: true)
           .get();
-      
+
       return snapshot.docs
-          .map((doc) => Rapport.fromFirebaseMap(doc.data() as Map<String, dynamic>, doc.id))
+          .map((doc) => Rapport.fromFirebaseMap(
+              doc.data() as Map<String, dynamic>, doc.id))
           .toList();
     } catch (e) {
-      throw Exception('Erreur lors de la récupération des rapports de l\'adhérent: $e');
+      throw Exception(
+          'Erreur lors de la récupération des rapports de l\'adhérent: $e');
     }
   }
 
-  static Future<List<Rapport>> getRapportsByPeriode(DateTime dateDebut, DateTime dateFin) async {
+  static Future<List<Rapport>> getRapportsByPeriode(
+      DateTime dateDebut, DateTime dateFin) async {
     try {
       QuerySnapshot snapshot = await _firestore
           .collection(_collectionRapports)
-          .where('dateDebut', isGreaterThanOrEqualTo: Timestamp.fromDate(dateDebut))
+          .where('dateDebut',
+              isGreaterThanOrEqualTo: Timestamp.fromDate(dateDebut))
           .where('dateFin', isLessThanOrEqualTo: Timestamp.fromDate(dateFin))
           .orderBy('dateGeneration', descending: true)
           .get();
-      
+
       return snapshot.docs
-          .map((doc) => Rapport.fromFirebaseMap(doc.data() as Map<String, dynamic>, doc.id))
+          .map((doc) => Rapport.fromFirebaseMap(
+              doc.data() as Map<String, dynamic>, doc.id))
           .toList();
     } catch (e) {
-      throw Exception('Erreur lors de la récupération des rapports par période: $e');
+      throw Exception(
+          'Erreur lors de la récupération des rapports par période: $e');
     }
   }
 
@@ -507,7 +588,8 @@ class FirebaseService {
         .orderBy('dateGeneration', descending: true)
         .snapshots()
         .map((snapshot) => snapshot.docs
-            .map((doc) => Rapport.fromFirebaseMap(doc.data() as Map<String, dynamic>, doc.id))
+            .map((doc) => Rapport.fromFirebaseMap(
+                doc.data() as Map<String, dynamic>, doc.id))
             .toList());
   }
 
@@ -518,7 +600,8 @@ class FirebaseService {
         .orderBy('dateGeneration', descending: true)
         .snapshots()
         .map((snapshot) => snapshot.docs
-            .map((doc) => Rapport.fromFirebaseMap(doc.data() as Map<String, dynamic>, doc.id))
+            .map((doc) => Rapport.fromFirebaseMap(
+                doc.data() as Map<String, dynamic>, doc.id))
             .toList());
   }
 }

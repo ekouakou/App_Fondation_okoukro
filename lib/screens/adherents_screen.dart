@@ -9,6 +9,8 @@ import '../models/paiement.dart';
 import '../providers/adherent_provider.dart';
 import '../providers/paiement_provider.dart';
 import '../providers/cotisation_provider.dart';
+import '../providers/benefice_provider.dart';
+import '../providers/rapport_provider.dart';
 import '../providers/search_provider.dart';
 import '../services/auth_service.dart';
 import '../services/audit_service.dart';
@@ -1097,6 +1099,17 @@ class _AdherentsScreenState extends ConsumerState<AdherentsScreen>
     try {
       // Exécuter la suppression de toutes les données
       await ref.read(adherentProvider.notifier).clearAllData();
+      // clearAllData() ne recharge que les adhérents : sans ces appels, les
+      // autres écrans (Cotisations, Paiements, Bénéfices, Rapports)
+      // continuaient d'afficher leurs anciennes données en mémoire après le
+      // "nettoyage complet", donnant l'impression que le bouton ne marche
+      // pas vraiment.
+      await Future.wait([
+        ref.read(cotisationProvider.notifier).loadCotisations(),
+        ref.read(paiementProvider.notifier).loadPaiements(),
+        ref.read(beneficeProvider.notifier).loadBenefices(),
+        ref.read(rapportProvider.notifier).loadRapports(),
+      ]);
       if (!mounted) return;
 
       // Fermer le dialogue de chargement

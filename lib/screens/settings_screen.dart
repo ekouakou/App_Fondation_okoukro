@@ -3,12 +3,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/app_user.dart';
-import '../services/database_service.dart';
 import '../services/auth_service.dart';
 import '../services/theme_service.dart';
 import '../config/app_color_schemes.dart';
 import '../widgets/rounded_content_scaffold.dart';
 import '../utils/constants.dart';
+import '../providers/adherent_provider.dart';
+import '../providers/cotisation_provider.dart';
+import '../providers/paiement_provider.dart';
+import '../providers/benefice_provider.dart';
+import '../providers/rapport_provider.dart';
 import 'users_management_screen.dart';
 import 'audit_log_screen.dart';
 
@@ -225,13 +229,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 subtitle: Text('Restaurer depuis une sauvegarde'),
                 onTap: _restoreDatabase,
               ),
-              Divider(),
-              ListTile(
-                leading: Icon(Icons.delete_sweep, color: Colors.red),
-                title: Text('Effacer toutes les données'),
-                subtitle: Text('Supprimer définitivement toutes les données'),
-                onTap: _clearAllData,
-              ),
+              if (context.watch<AuthService>().isSuperAdmin) ...[
+                Divider(),
+                ListTile(
+                  leading: Icon(Icons.delete_sweep, color: Colors.red),
+                  title: Text('Effacer toutes les données'),
+                  subtitle: Text('Supprimer définitivement toutes les données'),
+                  onTap: _clearAllData,
+                ),
+              ],
             ],
           ),
         ),
@@ -589,7 +595,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       builder: (context) => AlertDialog(
         title: Text('Effacer toutes les données'),
         content: Text(
-          'Êtes-vous sûr de vouloir supprimer toutes les données? Cette action est irréversible.',
+          'Êtes-vous sûr de vouloir supprimer toutes les données (adhérents, cotisations, paiements, bénéfices, rapports)? Cette action est irréversible.',
         ),
         actions: [
           TextButton(
@@ -599,10 +605,40 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           TextButton(
             onPressed: () async {
               Navigator.pop(context);
-              await DatabaseService.clearAllData();
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('Toutes les données ont été effacées')),
+              showDialog(
+                context: context,
+                barrierDismissible: false,
+                builder: (_) => Center(
+                  child: CircularProgressIndicator(color: Colors.red),
+                ),
               );
+              try {
+                // Appelle le vrai service Firestore (celui qui contient les
+                // données réelles de l'app) : l'ancien code appelait
+                // DatabaseService, une base SQLite locale jamais utilisée
+                // par le reste de l'application — le bouton semblait
+                // fonctionner (message de succès) sans jamais rien effacer.
+                await ref.read(adherentProvider.notifier).clearAllData();
+                await Future.wait([
+                  ref.read(cotisationProvider.notifier).loadCotisations(),
+                  ref.read(paiementProvider.notifier).loadPaiements(),
+                  ref.read(beneficeProvider.notifier).loadBenefices(),
+                  ref.read(rapportProvider.notifier).loadRapports(),
+                ]);
+                if (!mounted) return;
+                Navigator.pop(context);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                      content: Text('Toutes les données ont été effacées')),
+                );
+              } catch (error) {
+                if (!mounted) return;
+                Navigator.pop(context);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                      content: Text('Erreur lors de la suppression: $error')),
+                );
+              }
             },
             child: Text('Supprimer', style: TextStyle(color: Colors.red)),
           ),
